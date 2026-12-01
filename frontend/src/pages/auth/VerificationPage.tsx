@@ -4,18 +4,34 @@ import ErrorDialog from "../../shared/ui/ErrorDialog";
 import AuthActionLayout from "../../features/auth/components/AuthActionLayout";
 
 interface VerificationPageProps {
+  tokenStorageKey: string;
   title: string;
   description: string;
   successMessage: string;
   verify: (request: { token: string }) => Promise<void>;
 }
 
-function readToken(): string | null {
-  return new URLSearchParams(window.location.search).get("token")?.trim() || null;
+function readExpiration(token: string): number | null {
+  try {
+    const payload = token.split(".")[1];
+    if (!payload) return null;
+    const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
+    const claims: unknown = JSON.parse(window.atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "=")));
+    if (typeof claims !== "object" || claims === null || !("exp" in claims)) return null;
+    return typeof claims.exp === "number" && Number.isFinite(claims.exp)
+      ? claims.exp * 1000
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 function removeQueryFromUrl() {
-  window.history.replaceState(null, "", window.location.pathname);
+  window.history.replaceState(
+    window.history.state,
+    "",
+    window.location.pathname + window.location.hash,
+  );
 }
 
 function isHttpApiError(value: unknown): value is HttpApiError {
@@ -25,17 +41,66 @@ function isHttpApiError(value: unknown): value is HttpApiError {
 }
 
 export default function VerificationPage({
+  tokenStorageKey,
   title,
   description,
   successMessage,
   verify,
 }: VerificationPageProps) {
-  const tokenRef = useRef(readToken());
-  const token = tokenRef.current;
-  useLayoutEffect(removeQueryFromUrl, []);
+  const [token, setToken] = useState<string | null>(null);
+  const memoryToken = useRef<string | null>(null);
   const [pending, setPending] = useState(false);
   const [complete, setComplete] = useState(false);
   const [error, setError] = useState<HttpApiError | null>(null);
+
+  useLayoutEffect(() => {
+    const queryToken = new URLSearchParams(window.location.search).get("token")?.trim() || null;
+    removeQueryFromUrl();
+
+    let activeToken = queryToken;
+    try {
+      if (activeToken) {
+        window.sessionStorage.setItem(tokenStorageKey, activeToken);
+      } else {
+        activeToken = window.sessionStorage.getItem(tokenStorageKey)?.trim() || null;
+      }
+    } catch {
+      activeToken = activeToken || memoryToken.current;
+    }
+    memoryToken.current = activeToken;
+    setToken(activeToken);
+
+    if (!activeToken) return;
+    const expiration = readExpiration(activeToken);
+    if (expiration === null) return;
+    let timeout: number;
+    const clearAtExpiration = () => {
+      const remaining = expiration - Date.now();
+      if (remaining > 0) {
+        timeout = window.setTimeout(clearAtExpiration, Math.min(remaining, 2_147_483_647));
+        return;
+      }
+      memoryToken.current = null;
+      try {
+        window.sessionStorage.removeItem(tokenStorageKey);
+      } catch {
+        // The in-memory token is still cleared when storage is unavailable.
+      }
+      setToken(null);
+    };
+    clearAtExpiration();
+    return () => window.clearTimeout(timeout);
+  }, [tokenStorageKey]);
+
+  function clearToken() {
+    memoryToken.current = null;
+    try {
+      window.sessionStorage.removeItem(tokenStorageKey);
+    } catch {
+      // Storage may be disabled; clearing the in-memory token is sufficient.
+    }
+    setToken(null);
+  }
 
   async function handleVerify() {
     if (!token || pending) return;
@@ -43,9 +108,16 @@ export default function VerificationPage({
     setError(null);
     try {
       await verify({ token });
+      clearToken();
       setComplete(true);
     } catch (reason: unknown) {
-      setError(isHttpApiError(reason) ? reason : { status: 0, body: {} });
+      const requestError = isHttpApiError(reason) ? reason : { status: 0, body: {} };
+      if (requestError.status === 401) {
+        clearToken();
+        setError(null);
+      } else {
+        setError(requestError);
+      }
     } finally {
       setPending(false);
     }

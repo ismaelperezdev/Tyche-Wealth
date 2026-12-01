@@ -5,6 +5,7 @@ import static com.tychewealth.constants.ApiConstants.AUTH_LOGIN_URL;
 import static com.tychewealth.constants.ApiConstants.AUTH_LOGOUT_URL;
 import static com.tychewealth.constants.ApiConstants.AUTH_REFRESH_URL;
 import static com.tychewealth.constants.ApiConstants.AUTH_REGISTER_URL;
+import static com.tychewealth.constants.ApiConstants.AUTH_RESET_PASSWORD_URL;
 import static com.tychewealth.constants.AuthConstants.*;
 import static com.tychewealth.constants.TestConstants.TEST_TRUSTED_DEVICE_COOKIE_NAME;
 import static com.tychewealth.constants.TestConstants.TEST_VERIFY_REGISTRATION_PATH;
@@ -19,6 +20,7 @@ import com.tychewealth.dto.auth.request.LoginRequestDto;
 import com.tychewealth.dto.auth.request.RefreshTokenRequestDto;
 import com.tychewealth.dto.auth.request.RegisterRequestDto;
 import com.tychewealth.dto.auth.request.ResendVerificationEmailRequestDto;
+import com.tychewealth.dto.auth.request.ResetPasswordRequestDto;
 import com.tychewealth.dto.auth.request.VerificationTokenRequestDto;
 import com.tychewealth.entity.UserEntity;
 import com.tychewealth.repository.TrustedDeviceRepository;
@@ -156,6 +158,27 @@ public final class AuthTestHelper {
     return mockMvc
         .perform(
             post(AUTH_BASE_URL + "/forgot-password")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(requestDto)))
+        .andReturn()
+        .getResponse()
+        .getStatus();
+  }
+
+  public static int resetPasswordStatus(
+      MockMvc mockMvc,
+      ObjectMapper objectMapper,
+      String token,
+      String newPassword,
+      String confirmNewPassword)
+      throws Exception {
+    ResetPasswordRequestDto requestDto = new ResetPasswordRequestDto();
+    requestDto.setToken(token);
+    requestDto.setNewPassword(newPassword);
+    requestDto.setConfirmNewPassword(confirmNewPassword);
+    return mockMvc
+        .perform(
+            post(AUTH_RESET_PASSWORD_URL)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(requestDto)))
         .andReturn()

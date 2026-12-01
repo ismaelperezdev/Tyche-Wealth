@@ -284,7 +284,12 @@ function LoginPage() {
             )}
 
             {panel === "recovery" && !recoveryRequested && (
-              <button className="back-link" type="button" onClick={() => setPanel("login")}>
+              <button
+                className="back-link"
+                type="button"
+                onClick={() => setPanel("login")}
+                disabled={isRequestingReset}
+              >
                 Back to sign in
               </button>
             )}

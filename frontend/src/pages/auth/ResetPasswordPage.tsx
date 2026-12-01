@@ -6,10 +6,6 @@ import ErrorDialog from "../../shared/ui/ErrorDialog";
 
 type PageStatus = "idle" | "pending" | "success" | "failure";
 
-function readToken(): string | null {
-  return new URLSearchParams(window.location.search).get("token")?.trim() || null;
-}
-
 function isHttpApiError(value: unknown): value is HttpApiError {
   return typeof value === "object" && value !== null && "status" in value &&
     typeof value.status === "number" && "body" in value &&
@@ -40,15 +36,79 @@ function removeQueryFromUrl() {
   );
 }
 
+function readExpiration(token: string): number | null {
+  try {
+    const payload = token.split(".")[1];
+    if (!payload) return null;
+    const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
+    const claims: unknown = JSON.parse(window.atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "=")));
+    if (typeof claims !== "object" || claims === null || !("exp" in claims)) return null;
+    return typeof claims.exp === "number" && Number.isFinite(claims.exp)
+      ? claims.exp * 1000
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function ResetPasswordPage() {
-  const [token] = useState(readToken);
+  const [token, setToken] = useState<string | null>(null);
+  const memoryToken = useRef<string | null>(null);
   const pendingRef = useRef(false);
   const [status, setStatus] = useState<PageStatus>("idle");
   const [error, setError] = useState<HttpApiError | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [confirmationError, setConfirmationError] = useState<string | null>(null);
 
-  useLayoutEffect(removeQueryFromUrl, []);
+  useLayoutEffect(() => {
+    const tokenStorageKey = "tyche.auth.reset-password-token";
+    const queryToken = new URLSearchParams(window.location.search).get("token")?.trim() || null;
+    removeQueryFromUrl();
+
+    let activeToken = queryToken;
+    try {
+      if (activeToken) {
+        window.sessionStorage.setItem(tokenStorageKey, activeToken);
+      } else {
+        activeToken = window.sessionStorage.getItem(tokenStorageKey)?.trim() || null;
+      }
+    } catch {
+      activeToken = activeToken || memoryToken.current;
+    }
+    memoryToken.current = activeToken;
+    setToken(activeToken);
+
+    if (!activeToken) return;
+    const expiration = readExpiration(activeToken);
+    if (expiration === null) return;
+    let timeout: number;
+    const clearAtExpiration = () => {
+      const remaining = expiration - Date.now();
+      if (remaining > 0) {
+        timeout = window.setTimeout(clearAtExpiration, Math.min(remaining, 2_147_483_647));
+        return;
+      }
+      memoryToken.current = null;
+      try {
+        window.sessionStorage.removeItem(tokenStorageKey);
+      } catch {
+        // The in-memory token is still cleared when storage is unavailable.
+      }
+      setToken(null);
+    };
+    clearAtExpiration();
+    return () => window.clearTimeout(timeout);
+  }, []);
+
+  function clearToken() {
+    memoryToken.current = null;
+    try {
+      window.sessionStorage.removeItem("tyche.auth.reset-password-token");
+    } catch {
+      // Storage may be disabled; clearing the in-memory token is sufficient.
+    }
+    setToken(null);
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -69,9 +129,16 @@ export default function ResetPasswordPage() {
     setError(null);
     try {
       await resetPassword({ token, newPassword, confirmNewPassword });
+      clearToken();
       setStatus("success");
     } catch (reason: unknown) {
-      setError(isHttpApiError(reason) ? reason : { status: 0, body: {} });
+      const requestError = isHttpApiError(reason) ? reason : { status: 0, body: {} };
+      if (requestError.status === 401) {
+        clearToken();
+        setError(null);
+      } else {
+        setError(requestError);
+      }
       setStatus("failure");
     } finally {
       pendingRef.current = false;

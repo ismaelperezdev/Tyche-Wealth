@@ -1,6 +1,8 @@
 package com.tychewealth.controller;
 
 import static com.tychewealth.constants.TestConstants.TEST_EMAIL_LAURA;
+import static com.tychewealth.constants.TestConstants.TEST_PASSWORD_CONFIRM_MISMATCH;
+import static com.tychewealth.constants.TestConstants.TEST_PASSWORD_NEW_VALID;
 import static com.tychewealth.constants.TestConstants.TEST_PASSWORD_VALID;
 import static com.tychewealth.constants.TestConstants.TEST_REFRESH_TOKEN_EXISTING;
 import static com.tychewealth.constants.TestConstants.TEST_USERNAME_LAURA;
@@ -9,6 +11,7 @@ import static com.tychewealth.testdata.EntityBuilder.buildUser;
 import static com.tychewealth.testhelper.AuthTestHelper.forgotPasswordStatus;
 import static com.tychewealth.testhelper.AuthTestHelper.refresh;
 import static com.tychewealth.testhelper.AuthTestHelper.resendVerificationStatus;
+import static com.tychewealth.testhelper.AuthTestHelper.resetPasswordStatus;
 import static com.tychewealth.testhelper.AuthTestHelper.verifyLoginDeviceStatus;
 import static com.tychewealth.testhelper.AuthTestHelper.verifyRegistrationStatus;
 import static com.tychewealth.testhelper.ConcurrentTestHelper.runConcurrently;
@@ -20,7 +23,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -29,7 +31,6 @@ import com.tychewealth.config.AuthRateLimitConfig;
 import com.tychewealth.dto.auth.AuthTokenDto;
 import com.tychewealth.dto.auth.request.ForgotPasswordRequestDto;
 import com.tychewealth.dto.auth.request.ResendVerificationEmailRequestDto;
-import com.tychewealth.dto.auth.request.ResetPasswordRequestDto;
 import com.tychewealth.dto.email.request.EmailMessageDto;
 import com.tychewealth.email.EmailSender;
 import com.tychewealth.entity.UserEntity;
@@ -48,7 +49,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
@@ -174,13 +174,27 @@ class AuthIdempotencyIntegrationTest {
         .opsForValue()
         .set(recoveryKey, recoveryToken.token(), Duration.ofSeconds(recoveryToken.expiresIn()));
 
-    assertEquals(204, resetPasswordStatus(recoveryToken.token()));
+    assertEquals(
+        204,
+        resetPasswordStatus(
+            mockMvc,
+            objectMapper,
+            recoveryToken.token(),
+            TEST_PASSWORD_NEW_VALID,
+            TEST_PASSWORD_NEW_VALID));
     assertTrue(
         passwordEncoder.matches(
-            "NewPassword123!",
+            TEST_PASSWORD_NEW_VALID,
             userRepository.findById(savedUser.getId()).orElseThrow().getPassword()));
     assertFalse(stringRedisTemplate.hasKey(recoveryKey));
-    assertEquals(401, resetPasswordStatus(recoveryToken.token()));
+    assertEquals(
+        401,
+        resetPasswordStatus(
+            mockMvc,
+            objectMapper,
+            recoveryToken.token(),
+            TEST_PASSWORD_NEW_VALID,
+            TEST_PASSWORD_NEW_VALID));
   }
 
   @Test
@@ -193,12 +207,26 @@ class AuthIdempotencyIntegrationTest {
         accessTokenCodec.generateToken(savedUser, AccessTokenType.FORGOT_PASSWORD);
     String recoveryKey = FORGOT_PASSWORD_KEY_PREFIX + savedUser.getId();
 
-    assertEquals(401, resetPasswordStatus(recoveryToken.token()));
+    assertEquals(
+        401,
+        resetPasswordStatus(
+            mockMvc,
+            objectMapper,
+            recoveryToken.token(),
+            TEST_PASSWORD_NEW_VALID,
+            TEST_PASSWORD_NEW_VALID));
 
     stringRedisTemplate
         .opsForValue()
         .set(recoveryKey, "different-token", Duration.ofSeconds(recoveryToken.expiresIn()));
-    assertEquals(401, resetPasswordStatus(recoveryToken.token()));
+    assertEquals(
+        401,
+        resetPasswordStatus(
+            mockMvc,
+            objectMapper,
+            recoveryToken.token(),
+            TEST_PASSWORD_NEW_VALID,
+            TEST_PASSWORD_NEW_VALID));
     assertEquals("different-token", stringRedisTemplate.opsForValue().get(recoveryKey));
     assertTrue(
         passwordEncoder.matches(
@@ -220,7 +248,13 @@ class AuthIdempotencyIntegrationTest {
         .set(recoveryKey, recoveryToken.token(), Duration.ofSeconds(recoveryToken.expiresIn()));
 
     assertEquals(
-        400, resetPasswordStatus(recoveryToken.token(), "NewPassword123!", "OtherPassword123!"));
+        400,
+        resetPasswordStatus(
+            mockMvc,
+            objectMapper,
+            recoveryToken.token(),
+            TEST_PASSWORD_NEW_VALID,
+            TEST_PASSWORD_CONFIRM_MISMATCH));
 
     assertEquals(recoveryToken.token(), stringRedisTemplate.opsForValue().get(recoveryKey));
     assertTrue(
@@ -247,7 +281,14 @@ class AuthIdempotencyIntegrationTest {
             recoveryToken.token(),
             Duration.ofSeconds(recoveryToken.expiresIn()));
 
-    assertEquals(204, resetPasswordStatus(recoveryToken.token()));
+    assertEquals(
+        204,
+        resetPasswordStatus(
+            mockMvc,
+            objectMapper,
+            recoveryToken.token(),
+            TEST_PASSWORD_NEW_VALID,
+            TEST_PASSWORD_NEW_VALID));
 
     refresh(mockMvc, objectMapper, TEST_REFRESH_TOKEN_EXISTING)
         .andExpect(status().isUnauthorized());
@@ -270,30 +311,22 @@ class AuthIdempotencyIntegrationTest {
 
     List<Integer> statuses =
         runConcurrently(
-            () -> resetPasswordStatus(recoveryToken.token()),
-            () -> resetPasswordStatus(recoveryToken.token()));
+            () ->
+                resetPasswordStatus(
+                    mockMvc,
+                    objectMapper,
+                    recoveryToken.token(),
+                    TEST_PASSWORD_NEW_VALID,
+                    TEST_PASSWORD_NEW_VALID),
+            () ->
+                resetPasswordStatus(
+                    mockMvc,
+                    objectMapper,
+                    recoveryToken.token(),
+                    TEST_PASSWORD_NEW_VALID,
+                    TEST_PASSWORD_NEW_VALID));
 
     assertEquals(List.of(204, 401), statuses.stream().sorted().toList());
     assertFalse(stringRedisTemplate.hasKey(FORGOT_PASSWORD_KEY_PREFIX + savedUser.getId()));
-  }
-
-  private int resetPasswordStatus(String token) throws Exception {
-    return resetPasswordStatus(token, "NewPassword123!", "NewPassword123!");
-  }
-
-  private int resetPasswordStatus(String token, String newPassword, String confirmNewPassword)
-      throws Exception {
-    ResetPasswordRequestDto requestDto = new ResetPasswordRequestDto();
-    requestDto.setToken(token);
-    requestDto.setNewPassword(newPassword);
-    requestDto.setConfirmNewPassword(confirmNewPassword);
-    return mockMvc
-        .perform(
-            post("/tyche-wealth/user-service/v1/auth/reset-password")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(requestDto)))
-        .andReturn()
-        .getResponse()
-        .getStatus();
   }
 }
