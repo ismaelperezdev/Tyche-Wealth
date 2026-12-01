@@ -21,6 +21,7 @@ import com.tychewealth.error.exception.EmailException;
 import com.tychewealth.error.handler.ErrorDefinition;
 import com.tychewealth.ratelimit.RateLimitStore;
 import java.time.Clock;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -89,6 +90,7 @@ public class EmailSender {
         emailMessageDto.to(),
         emailMessageDto.subject(),
         emailMessageDto.html(),
-        emailMessageDto.text());
+        emailMessageDto.text(),
+        List.of(ResendInlineLogoAttachment.create()));
   }
 }

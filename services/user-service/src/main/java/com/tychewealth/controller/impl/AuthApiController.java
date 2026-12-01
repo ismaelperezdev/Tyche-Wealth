@@ -18,6 +18,8 @@ import com.tychewealth.dto.auth.request.LoginRequestDto;
 import com.tychewealth.dto.auth.request.RefreshTokenRequestDto;
 import com.tychewealth.dto.auth.request.RegisterRequestDto;
 import com.tychewealth.dto.auth.request.ResendVerificationEmailRequestDto;
+import com.tychewealth.dto.auth.request.ResetPasswordRequestDto;
+import com.tychewealth.dto.auth.request.VerificationTokenRequestDto;
 import com.tychewealth.dto.user.UserResponseDto;
 import com.tychewealth.service.AuthService;
 import jakarta.validation.Valid;
@@ -27,7 +29,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -46,10 +47,11 @@ public class AuthApiController implements AuthApi {
   private final AuthService authService;
 
   @Override
-  public ResponseEntity<Void> verifyRegistration(@RequestParam("token") String token) {
+  public ResponseEntity<Void> verifyRegistration(
+      @Valid @RequestBody VerificationTokenRequestDto requestDto) {
     log.info(REQUEST_START, AUTH, VERIFY_REGISTRATION_ACTION);
 
-    var trustedDeviceCookie = authService.verifyEmail(token);
+    var trustedDeviceCookie = authService.verifyEmail(requestDto.token());
     return ResponseEntity.noContent()
         .header(CACHE_CONTROL, CACHE_CONTROL_NO_STORE_HEADER_VALUE)
         .header(PRAGMA, PRAGMA_NO_CACHE_HEADER_VALUE)
@@ -58,10 +60,11 @@ public class AuthApiController implements AuthApi {
   }
 
   @Override
-  public ResponseEntity<Void> verifyLoginDevice(@RequestParam("token") String token) {
+  public ResponseEntity<Void> verifyLoginDevice(
+      @Valid @RequestBody VerificationTokenRequestDto requestDto) {
     log.info(REQUEST_START, AUTH, VERIFY_LOGIN_DEVICE_ACTION);
 
-    var trustedDeviceCookie = authService.verifyLoginDevice(token);
+    var trustedDeviceCookie = authService.verifyLoginDevice(requestDto.token());
     return ResponseEntity.noContent()
         .header(CACHE_CONTROL, CACHE_CONTROL_NO_STORE_HEADER_VALUE)
         .header(PRAGMA, PRAGMA_NO_CACHE_HEADER_VALUE)
@@ -74,6 +77,16 @@ public class AuthApiController implements AuthApi {
     log.info(REQUEST_START, AUTH, FORGOT_PASSWORD_ACTION);
 
     authService.forgotPassword(requestDto);
+    return ResponseEntity.noContent()
+        .header(CACHE_CONTROL, CACHE_CONTROL_NO_STORE_HEADER_VALUE)
+        .header(PRAGMA, PRAGMA_NO_CACHE_HEADER_VALUE)
+        .build();
+  }
+
+  @Override
+  public ResponseEntity<Void> resetPassword(ResetPasswordRequestDto requestDto) {
+    log.info(REQUEST_START, AUTH, RESET_PASSWORD_ACTION);
+    authService.resetPassword(requestDto);
     return ResponseEntity.noContent()
         .header(CACHE_CONTROL, CACHE_CONTROL_NO_STORE_HEADER_VALUE)
         .header(PRAGMA, PRAGMA_NO_CACHE_HEADER_VALUE)

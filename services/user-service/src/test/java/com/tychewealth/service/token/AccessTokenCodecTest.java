@@ -60,6 +60,31 @@ class AccessTokenCodecTest {
   }
 
   @Test
+  void parseTokenForPurposeReturnsClaimsFromVerificationToken() {
+    UserEntity user = buildUser();
+    AuthTokenDto token = accessTokenCodec.generateToken(user, AccessTokenType.VERIFY_EMAIL);
+
+    AccessTokenCodec.ParsedPurposeToken parsedToken =
+        accessTokenCodec.parseTokenForPurpose(token.token(), AccessTokenType.VERIFY_EMAIL);
+
+    assertEquals(TEST_USER_ID, parsedToken.userId());
+    assertEquals(token.jti(), parsedToken.tokenId());
+    assertEquals(accessTokenCodec.extractExpiration(token.token()), parsedToken.expiresAt());
+  }
+
+  @Test
+  void parseTokenForPurposeRejectsTokenWithDifferentPurpose() {
+    UserEntity user = buildUser();
+    AuthTokenDto token = accessTokenCodec.generateToken(user, AccessTokenType.VERIFY_EMAIL);
+
+    assertThrows(
+        AuthException.class,
+        () ->
+            accessTokenCodec.parseTokenForPurpose(
+                token.token(), AccessTokenType.VERIFY_LOGIN_DEVICE));
+  }
+
+  @Test
   void generateVerifyEmailTokenUsesTwentyFourHourTtl() {
     UserEntity user = buildUser();
 

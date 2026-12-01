@@ -4,6 +4,7 @@ import static com.tychewealth.constants.ApiConstants.AUTH_FORGOT_PASSWORD_URL;
 import static com.tychewealth.constants.ApiConstants.AUTH_LOGIN_URL;
 import static com.tychewealth.constants.ApiConstants.AUTH_REGISTER_URL;
 import static com.tychewealth.constants.ApiConstants.AUTH_RESEND_VERIFICATION_URL;
+import static com.tychewealth.constants.ApiConstants.AUTH_RESET_PASSWORD_URL;
 import static com.tychewealth.constants.ApiConstants.AUTH_VERIFY_LOGIN_DEVICE_URL;
 import static com.tychewealth.constants.TestConstants.TEST_RATE_LIMIT_STORE_UNAVAILABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -30,13 +31,15 @@ import org.springframework.web.server.ResponseStatusException;
 class AuthRateLimitSupportTest {
 
   private static final AuthRateLimitPropertiesDto DEFAULT_AUTH_RATE_LIMIT_PROPERTIES =
-      new AuthRateLimitPropertiesDto(null, null, null, null, null, null);
+      new AuthRateLimitPropertiesDto(null, null, null, null, null, null, null);
 
   private static final String TEST_AUTH_RATE_LIMIT_LOGIN_NAMESPACE = "rate-limit:auth:login";
   private static final String TEST_AUTH_RATE_LIMIT_REGISTER_NAMESPACE = "rate-limit:auth:register";
   private static final String TEST_AUTH_RATE_LIMIT_REFRESH_NAMESPACE = "rate-limit:auth:refresh";
   private static final String TEST_AUTH_RATE_LIMIT_FORGOT_PASSWORD_NAMESPACE =
       "rate-limit:auth:forgot-password";
+  private static final String TEST_AUTH_RATE_LIMIT_RESET_PASSWORD_NAMESPACE =
+      "rate-limit:auth:reset-password";
   private static final String TEST_AUTH_RATE_LIMIT_RESEND_VERIFICATION_NAMESPACE =
       "rate-limit:auth:resend-verification";
   private static final String TEST_AUTH_RATE_LIMIT_VERIFY_LOGIN_DEVICE_NAMESPACE =
@@ -60,12 +63,13 @@ class AuthRateLimitSupportTest {
         authRateLimitSupport.buildAuthRegistrations(
             DEFAULT_AUTH_RATE_LIMIT_PROPERTIES, authMetrics);
 
-    assertEquals(5, registrations.size());
+    assertEquals(6, registrations.size());
     assertEquals(
         List.of(
             Map.entry(AUTH_REGISTER_URL, TEST_AUTH_RATE_LIMIT_REGISTER_NAMESPACE),
             Map.entry(AUTH_LOGIN_URL, TEST_AUTH_RATE_LIMIT_LOGIN_NAMESPACE),
             Map.entry(AUTH_FORGOT_PASSWORD_URL, TEST_AUTH_RATE_LIMIT_FORGOT_PASSWORD_NAMESPACE),
+            Map.entry(AUTH_RESET_PASSWORD_URL, TEST_AUTH_RATE_LIMIT_RESET_PASSWORD_NAMESPACE),
             Map.entry(
                 AUTH_RESEND_VERIFICATION_URL, TEST_AUTH_RATE_LIMIT_RESEND_VERIFICATION_NAMESPACE),
             Map.entry(

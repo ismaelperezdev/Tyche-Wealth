@@ -17,10 +17,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.tychewealth.entity.UserEntity;
+import com.tychewealth.enums.AccessTokenType;
 import com.tychewealth.error.exception.AuthException;
 import com.tychewealth.error.handler.ErrorDefinition;
 import com.tychewealth.repository.UserRepository;
 import com.tychewealth.service.token.AccessTokenCodec;
+import com.tychewealth.service.token.support.OneTimeTokenGuard;
 import com.tychewealth.service.trusteddevice.TrustedDeviceManager;
 import java.time.Duration;
 import java.time.Instant;
@@ -38,8 +40,12 @@ class AuthVerifyEmailHelperTest {
 
   private static final Instant TEST_VERIFICATION_TOKEN_EXPIRES_AT =
       Instant.parse("2026-04-03T12:00:00Z");
+  private static final AccessTokenCodec.ParsedPurposeToken TEST_PARSED_TOKEN =
+      new AccessTokenCodec.ParsedPurposeToken(
+          TEST_USER_ID, "verification-token-id", Instant.now().plusSeconds(3600));
 
   @Mock private AccessTokenCodec accessTokenCodec;
+  @Mock private OneTimeTokenGuard oneTimeTokenGuard;
   @Mock private UserRepository userRepository;
   @Mock private TrustedDeviceManager trustedDeviceManager;
 
@@ -56,8 +62,9 @@ class AuthVerifyEmailHelperTest {
 
   @Test
   void verifyThrowsUnauthorizedWhenUserDoesNotExist() {
-    when(accessTokenCodec.extractVerifyEmailUserId(TEST_VERIFY_EMAIL_TOKEN))
-        .thenReturn(TEST_USER_ID);
+    when(accessTokenCodec.parseTokenForPurpose(
+            TEST_VERIFY_EMAIL_TOKEN, AccessTokenType.VERIFY_EMAIL))
+        .thenReturn(TEST_PARSED_TOKEN);
     when(userRepository.findByIdAndDeletedAtIsNull(TEST_USER_ID)).thenReturn(Optional.empty());
 
     AuthException exception =
@@ -75,8 +82,9 @@ class AuthVerifyEmailHelperTest {
     user.setVerified(true);
     ResponseCookie cookie = buildTrustedDeviceCookie();
 
-    when(accessTokenCodec.extractVerifyEmailUserId(TEST_VERIFY_EMAIL_TOKEN))
-        .thenReturn(TEST_USER_ID);
+    when(accessTokenCodec.parseTokenForPurpose(
+            TEST_VERIFY_EMAIL_TOKEN, AccessTokenType.VERIFY_EMAIL))
+        .thenReturn(TEST_PARSED_TOKEN);
     when(userRepository.findByIdAndDeletedAtIsNull(TEST_USER_ID)).thenReturn(Optional.of(user));
     when(trustedDeviceManager.createTrustedDeviceCookie(user)).thenReturn(cookie);
 
@@ -95,8 +103,9 @@ class AuthVerifyEmailHelperTest {
     user.setVerificationTokenExpiresAt(TEST_VERIFICATION_TOKEN_EXPIRES_AT);
     ResponseCookie cookie = buildTrustedDeviceCookie();
 
-    when(accessTokenCodec.extractVerifyEmailUserId(TEST_VERIFY_EMAIL_TOKEN))
-        .thenReturn(TEST_USER_ID);
+    when(accessTokenCodec.parseTokenForPurpose(
+            TEST_VERIFY_EMAIL_TOKEN, AccessTokenType.VERIFY_EMAIL))
+        .thenReturn(TEST_PARSED_TOKEN);
     when(userRepository.findByIdAndDeletedAtIsNull(TEST_USER_ID)).thenReturn(Optional.of(user));
     when(trustedDeviceManager.createTrustedDeviceCookie(user)).thenReturn(cookie);
 

@@ -9,7 +9,6 @@ import static com.tychewealth.constants.AuthConstants.*;
 import static com.tychewealth.constants.TestConstants.TEST_TRUSTED_DEVICE_COOKIE_NAME;
 import static com.tychewealth.constants.TestConstants.TEST_VERIFY_REGISTRATION_PATH;
 import static com.tychewealth.testdata.EntityBuilder.buildTrustedDevice;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -20,6 +19,7 @@ import com.tychewealth.dto.auth.request.LoginRequestDto;
 import com.tychewealth.dto.auth.request.RefreshTokenRequestDto;
 import com.tychewealth.dto.auth.request.RegisterRequestDto;
 import com.tychewealth.dto.auth.request.ResendVerificationEmailRequestDto;
+import com.tychewealth.dto.auth.request.VerificationTokenRequestDto;
 import com.tychewealth.entity.UserEntity;
 import com.tychewealth.repository.TrustedDeviceRepository;
 import jakarta.servlet.http.Cookie;
@@ -33,7 +33,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 public final class AuthTestHelper {
 
-  private static final String TEST_AUTH_TOKEN_PARAM = "token";
+  private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
   private static final String TEST_VERIFY_LOGIN_DEVICE_PATH = "/verify-login-device";
 
   private AuthTestHelper() {}
@@ -120,7 +120,9 @@ public final class AuthTestHelper {
   public static ResultActions verifyRegistrationRequest(
       MockMvc mockMvc, String token, Cookie trustedDevice) throws Exception {
     var requestBuilder =
-        get(AUTH_BASE_URL + TEST_VERIFY_REGISTRATION_PATH).param(TEST_AUTH_TOKEN_PARAM, token);
+        post(AUTH_BASE_URL + TEST_VERIFY_REGISTRATION_PATH)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(OBJECT_MAPPER.writeValueAsString(new VerificationTokenRequestDto(token)));
 
     if (trustedDevice != null) {
       requestBuilder.cookie(trustedDevice);
@@ -137,7 +139,9 @@ public final class AuthTestHelper {
   public static ResultActions verifyLoginDeviceRequest(
       MockMvc mockMvc, String token, Cookie trustedDevice) throws Exception {
     var requestBuilder =
-        get(AUTH_BASE_URL + TEST_VERIFY_LOGIN_DEVICE_PATH).param(TEST_AUTH_TOKEN_PARAM, token);
+        post(AUTH_BASE_URL + TEST_VERIFY_LOGIN_DEVICE_PATH)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(OBJECT_MAPPER.writeValueAsString(new VerificationTokenRequestDto(token)));
 
     if (trustedDevice != null) {
       requestBuilder.cookie(trustedDevice);
@@ -151,7 +155,7 @@ public final class AuthTestHelper {
       throws Exception {
     return mockMvc
         .perform(
-            get(AUTH_BASE_URL + "/forgot-password")
+            post(AUTH_BASE_URL + "/forgot-password")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(requestDto)))
         .andReturn()

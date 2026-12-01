@@ -7,6 +7,7 @@ import com.tychewealth.dto.auth.request.LoginRequestDto;
 import com.tychewealth.dto.auth.request.RefreshTokenRequestDto;
 import com.tychewealth.dto.auth.request.RegisterRequestDto;
 import com.tychewealth.dto.auth.request.ResendVerificationEmailRequestDto;
+import com.tychewealth.dto.auth.request.ResetPasswordRequestDto;
 import com.tychewealth.dto.user.UserResponseDto;
 import org.springframework.http.ResponseCookie;
 
@@ -24,6 +25,8 @@ public interface AuthService {
   ResponseCookie verifyLoginDevice(String token);
 
   void forgotPassword(ForgotPasswordRequestDto forgotPasswordRequestDto);
+
+  void resetPassword(ResetPasswordRequestDto requestDto);
 
   UserResponseDto register(RegisterRequestDto register);
 

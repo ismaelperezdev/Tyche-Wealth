@@ -1,5 +1,9 @@
-﻿import { useState, type FormEvent } from "react";
-import { registerAccount } from "../../features/auth/api/authApi";
+﻿import { useRef, useState, type FormEvent } from "react";
+import {
+  registerAccount,
+  requestPasswordReset,
+  resendVerificationEmail,
+} from "../../features/auth/api/authApi";
 import type { HttpApiError } from "../../shared/api/HttpApiError";
 import ErrorDialog from "../../shared/ui/ErrorDialog";
 import "./login.css";
@@ -30,12 +34,18 @@ function LoginPage() {
   const [formError, setFormError] = useState<HttpApiError | null>(null);
   const [isRegistering, setIsRegistering] = useState(false);
   const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
+  const [isResendingVerification, setIsResendingVerification] = useState(false);
+  const [verificationResendRequested, setVerificationResendRequested] = useState(false);
+  const resendVerificationInFlight = useRef(false);
+  const [isRequestingReset, setIsRequestingReset] = useState(false);
+  const [recoveryRequested, setRecoveryRequested] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError(null);
 
-    // Only registration is connected. Keep the existing sign-in demo; recovery stays UI-only.
+    const formData = new FormData(event.currentTarget);
+
     if (panel === "login") {
       setFormError({
         status: 401,
@@ -47,10 +57,26 @@ function LoginPage() {
       });
       return;
     }
-    if (panel !== "register") return;
 
-    const formData = new FormData(event.currentTarget);
     const email = String(formData.get("email") ?? "");
+
+    if (panel === "recovery") {
+      setIsRequestingReset(true);
+      try {
+        await requestPasswordReset({ email });
+        setRecoveryRequested(true);
+      } catch (error: unknown) {
+        setFormError(
+          isHttpApiError(error)
+            ? error
+            : { status: 0, body: {} },
+        );
+      } finally {
+        setIsRequestingReset(false);
+      }
+      return;
+    }
+
     const username = String(formData.get("username") ?? "");
     const password = String(formData.get("password") ?? "");
 
@@ -66,6 +92,27 @@ function LoginPage() {
       );
     } finally {
       setIsRegistering(false);
+    }
+  }
+
+  async function handleResendVerification() {
+    if (registeredEmail === null || resendVerificationInFlight.current) return;
+
+    resendVerificationInFlight.current = true;
+    setIsResendingVerification(true);
+    setFormError(null);
+    try {
+      await resendVerificationEmail({ email: registeredEmail });
+      setVerificationResendRequested(true);
+    } catch (error: unknown) {
+      setFormError(
+        isHttpApiError(error)
+          ? error
+          : { status: 0, body: {} },
+      );
+    } finally {
+      resendVerificationInFlight.current = false;
+      setIsResendingVerification(false);
     }
   }
 
@@ -127,7 +174,36 @@ function LoginPage() {
               <div className="registration-success" role="status" aria-live="polite">
                 <p>Your account has been created for {registeredEmail}.</p>
                 <p>Check your inbox for the email verification link before signing in.</p>
+                <button
+                  className="back-link"
+                  type="button"
+                  onClick={handleResendVerification}
+                  disabled={isResendingVerification}
+                >
+                  {isResendingVerification
+                    ? "Sending…"
+                    : "Resend verification email"}
+                </button>
+                {verificationResendRequested && (
+                  <p role="status" aria-live="polite">
+                    If your account still needs verification, a new link will be sent shortly.
+                  </p>
+                )}
                 <button className="back-link" type="button" onClick={returnToSignIn}>
+                  Back to sign in
+                </button>
+              </div>
+            ) : recoveryRequested ? (
+              <div className="registration-success" role="status" aria-live="polite">
+                <p>If an account exists for that email, we’ll send a password reset link shortly.</p>
+                <button
+                  className="back-link"
+                  type="button"
+                  onClick={() => {
+                    setRecoveryRequested(false);
+                    setPanel("login");
+                  }}
+                >
                   Back to sign in
                 </button>
               </div>
@@ -189,19 +265,25 @@ function LoginPage() {
                   </div>
                 )}
 
-                <button className="submit-button" type="submit" disabled={isRegistering}>
+                <button
+                  className="submit-button"
+                  type="submit"
+                  disabled={isRegistering || isRequestingReset}
+                >
                   {isRegistering
                     ? "Creating account…"
-                    : panel === "login"
-                      ? "Sign in"
-                      : panel === "register"
-                        ? "Create account"
-                        : "Continue"}
+                    : isRequestingReset
+                      ? "Sending…"
+                      : panel === "login"
+                        ? "Sign in"
+                        : panel === "register"
+                          ? "Create account"
+                          : "Continue"}
                 </button>
               </form>
             )}
 
-            {panel === "recovery" && (
+            {panel === "recovery" && !recoveryRequested && (
               <button className="back-link" type="button" onClick={() => setPanel("login")}>
                 Back to sign in
               </button>

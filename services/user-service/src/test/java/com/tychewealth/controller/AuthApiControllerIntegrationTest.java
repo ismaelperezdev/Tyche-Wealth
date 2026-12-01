@@ -4,6 +4,7 @@ import static com.tychewealth.constants.ApiConstants.AUTH_BASE_URL;
 import static com.tychewealth.constants.ApiConstants.AUTH_FORGOT_PASSWORD_URL;
 import static com.tychewealth.constants.ApiConstants.AUTH_REFRESH_URL;
 import static com.tychewealth.constants.ApiConstants.AUTH_RESEND_VERIFICATION_URL;
+import static com.tychewealth.constants.ApiConstants.AUTH_RESET_PASSWORD_URL;
 import static com.tychewealth.constants.AuthConstants.TOKEN_TYPE_BEARER;
 import static com.tychewealth.constants.CommonConstants.FIELD_EMAIL;
 import static com.tychewealth.constants.CommonConstants.FIELD_ID;
@@ -54,7 +55,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -69,6 +69,7 @@ import com.tychewealth.dto.auth.request.ForgotPasswordRequestDto;
 import com.tychewealth.dto.auth.request.LoginRequestDto;
 import com.tychewealth.dto.auth.request.RegisterRequestDto;
 import com.tychewealth.dto.auth.request.ResendVerificationEmailRequestDto;
+import com.tychewealth.dto.auth.request.ResetPasswordRequestDto;
 import com.tychewealth.dto.email.request.EmailMessageDto;
 import com.tychewealth.email.EmailSender;
 import com.tychewealth.entity.RefreshTokenEntity;
@@ -243,7 +244,7 @@ class AuthApiControllerIntegrationTest {
   }
 
   @Test
-  void verifyRegistrationIsIdempotentWhenUserWasAlreadyVerified() throws Exception {
+  void verifyRegistrationTokenCannotBeReusedWhenUserWasAlreadyVerified() throws Exception {
     UserEntity user = userRepository.save(existingLoginUser);
     AuthTokenDto verifyEmailToken =
         accessTokenCodec.generateToken(user, AccessTokenType.VERIFY_EMAIL);
@@ -262,7 +263,7 @@ class AuthApiControllerIntegrationTest {
             mockMvc,
             verifyEmailToken.token(),
             new Cookie(TEST_TRUSTED_DEVICE_COOKIE_NAME, trustedDeviceValue))
-        .andExpect(status().isNoContent());
+        .andExpect(status().isUnauthorized());
 
     UserEntity verifiedUser = userRepository.findById(user.getId()).orElseThrow();
     assertTrue(verifiedUser.isVerified());
@@ -328,7 +329,7 @@ class AuthApiControllerIntegrationTest {
   }
 
   @Test
-  void verifyLoginDeviceReusesExistingTrustedDeviceWhenCookieAlreadyExists() throws Exception {
+  void verifyLoginDeviceTokenCannotBeReusedWhenCookieAlreadyExists() throws Exception {
     UserEntity user = userRepository.save(existingLoginUser);
     AuthTokenDto verifyLoginDeviceToken =
         accessTokenCodec.generateToken(user, AccessTokenType.VERIFY_LOGIN_DEVICE);
@@ -347,13 +348,13 @@ class AuthApiControllerIntegrationTest {
             mockMvc,
             verifyLoginDeviceToken.token(),
             new Cookie(TEST_TRUSTED_DEVICE_COOKIE_NAME, trustedDeviceValue))
-        .andExpect(status().isNoContent());
+        .andExpect(status().isUnauthorized());
 
     assertEquals(1, trustedDeviceRepository.count());
   }
 
   @Test
-  void verifyLoginDeviceDoesNotReuseExpiredTrustedDeviceWhenCookieAlreadyExists() throws Exception {
+  void verifyLoginDeviceTokenCannotBeReusedAfterTrustedDeviceExpires() throws Exception {
     UserEntity user = userRepository.save(existingLoginUser);
     AuthTokenDto verifyLoginDeviceToken =
         accessTokenCodec.generateToken(user, AccessTokenType.VERIFY_LOGIN_DEVICE);
@@ -371,21 +372,13 @@ class AuthApiControllerIntegrationTest {
     existingTrustedDevice.setExpiresAt(Instant.now().minusSeconds(5));
     trustedDeviceRepository.save(existingTrustedDevice);
 
-    String renewedSetCookieHeader =
-        verifyLoginDeviceRequest(
-                mockMvc,
-                verifyLoginDeviceToken.token(),
-                new Cookie(TEST_TRUSTED_DEVICE_COOKIE_NAME, trustedDeviceValue))
-            .andExpect(status().isNoContent())
-            .andReturn()
-            .getResponse()
-            .getHeader(HttpHeaders.SET_COOKIE);
-
-    String renewedTrustedDeviceValue =
-        extractCookieValue(renewedSetCookieHeader, TEST_TRUSTED_DEVICE_COOKIE_NAME);
+    verifyLoginDeviceRequest(
+            mockMvc,
+            verifyLoginDeviceToken.token(),
+            new Cookie(TEST_TRUSTED_DEVICE_COOKIE_NAME, trustedDeviceValue))
+        .andExpect(status().isUnauthorized());
 
     assertEquals(1, trustedDeviceRepository.count());
-    assertNotEquals(trustedDeviceValue, renewedTrustedDeviceValue);
   }
 
   @Test
@@ -510,7 +503,7 @@ class AuthApiControllerIntegrationTest {
   void forgotPasswordReturnsNoContentWhenUserDoesNotExist() throws Exception {
     mockMvc
         .perform(
-            get(AUTH_FORGOT_PASSWORD_URL)
+            post(AUTH_FORGOT_PASSWORD_URL)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     objectMapper.writeValueAsString(
@@ -524,23 +517,51 @@ class AuthApiControllerIntegrationTest {
 
     mockMvc
         .perform(
-            get(AUTH_FORGOT_PASSWORD_URL)
+            post(AUTH_FORGOT_PASSWORD_URL)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request)))
         .andExpect(status().isNoContent());
 
     mockMvc
         .perform(
-            get(AUTH_FORGOT_PASSWORD_URL)
+            post(AUTH_FORGOT_PASSWORD_URL)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request)))
         .andExpect(status().isNoContent());
 
     mockMvc
         .perform(
-            get(AUTH_FORGOT_PASSWORD_URL)
+            post(AUTH_FORGOT_PASSWORD_URL)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request)))
+        .andExpect(status().isTooManyRequests())
+        .andExpect(jsonPath("$.code").value(ErrorDefinition.RATE_LIMITED.getCode()))
+        .andExpect(jsonPath("$.type").value(ErrorDefinition.RATE_LIMITED.getType()))
+        .andExpect(jsonPath("$.description").value(ErrorDefinition.RATE_LIMITED.getDescription()));
+  }
+
+  @Test
+  void resetPasswordReturnsTooManyRequestsAfterFiveRequests() throws Exception {
+    ResetPasswordRequestDto request = new ResetPasswordRequestDto();
+    request.setToken("invalid-token");
+    request.setNewPassword("NewPassword123!");
+    request.setConfirmNewPassword("NewPassword123!");
+    String requestBody = objectMapper.writeValueAsString(request);
+
+    for (int attempt = 0; attempt < 5; attempt++) {
+      mockMvc
+          .perform(
+              post(AUTH_RESET_PASSWORD_URL)
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(requestBody))
+          .andExpect(status().isUnauthorized());
+    }
+
+    mockMvc
+        .perform(
+            post(AUTH_RESET_PASSWORD_URL)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody))
         .andExpect(status().isTooManyRequests())
         .andExpect(jsonPath("$.code").value(ErrorDefinition.RATE_LIMITED.getCode()))
         .andExpect(jsonPath("$.type").value(ErrorDefinition.RATE_LIMITED.getType()))
