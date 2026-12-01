@@ -4,6 +4,7 @@ import static com.tychewealth.constants.ApiConstants.AUTH_FORGOT_PASSWORD_URL;
 import static com.tychewealth.constants.ApiConstants.AUTH_LOGIN_URL;
 import static com.tychewealth.constants.ApiConstants.AUTH_REGISTER_URL;
 import static com.tychewealth.constants.ApiConstants.AUTH_RESEND_VERIFICATION_URL;
+import static com.tychewealth.constants.ApiConstants.AUTH_RESET_PASSWORD_URL;
 import static com.tychewealth.constants.ApiConstants.AUTH_VERIFY_LOGIN_DEVICE_URL;
 
 import com.tychewealth.dto.ratelimit.AuthRateLimitCallbacksDto;
@@ -32,6 +33,7 @@ public class AuthRateLimitSupport {
   private static final String REGISTER_NAMESPACE = "rate-limit:auth:register";
   private static final String REFRESH_NAMESPACE = "rate-limit:auth:refresh";
   private static final String FORGOT_PASSWORD_NAMESPACE = "rate-limit:auth:forgot-password";
+  private static final String RESET_PASSWORD_NAMESPACE = "rate-limit:auth:reset-password";
   private static final String RESEND_VERIFICATION_NAMESPACE = "rate-limit:auth:resend-verification";
   private static final String VERIFY_LOGIN_DEVICE_NAMESPACE = "rate-limit:auth:verify-login-device";
 
@@ -58,6 +60,11 @@ public class AuthRateLimitSupport {
             AUTH_FORGOT_PASSWORD_URL,
             FORGOT_PASSWORD_NAMESPACE,
             properties.forgotPasswordRateLimit(),
+            AuthRateLimitCallbacksDto.none()),
+        registration(
+            AUTH_RESET_PASSWORD_URL,
+            RESET_PASSWORD_NAMESPACE,
+            properties.resetPasswordRateLimit(),
             AuthRateLimitCallbacksDto.none()),
         registration(
             AUTH_RESEND_VERIFICATION_URL,

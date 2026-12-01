@@ -17,6 +17,7 @@ Let the browser use a single entry point without exposing access or refresh toke
 - There is no Gateway/BFF in the repository. The local frontend uses Vite on `localhost:3002` and can currently target User Service and Portfolio Service directly. The CORS change for development is not the final contract.
 - `user-service` login returns Tyche tokens in the JSON body. Portfolio validates the user JWT and resource ownership; Portfolio→MDS calls use separate service authentication. The browser must not call MDS.
 - `GET /auth/verify-registration` and `GET /auth/verify-login-device` consume tokens and change state or create a trusted device; both may return the `trusted_device` cookie. Email-link scanners can open them without an explicit user action.
+- `TrustedDeviceManager` persists the token hash in `trusted_devices` and limits each user to 3 trusted devices. Login uses the `trusted_device` cookie to recognize the device; the cookie is `HttpOnly`, `SameSite=Lax`, and has a `maxAge` of `Integer.MAX_VALUE` seconds. User Service logout revokes the associated refresh token and access token(s), but does not delete the trusted-device record or expire that cookie. There is no operation/controller to list or revoke trusted devices.
 - `GET /auth/forgot-password` accepts a body containing the email, creates a token, and requests an email. GET-with-body is unreliable with `fetch` and does not accurately represent a side-effecting operation.
 - There is no operation that consumes the recovery token and sets a new password. The authenticated password-change endpoint requires the current password and does not provide account recovery.
 - `AuthLoginHelper.login` revokes the user’s active refresh tokens before issuing another: a new login invalidates previous renewable sessions.
@@ -92,6 +93,7 @@ Open decisions include new-account and username handling, verified-email semanti
 - Whether the MVP accepts one renewable session per user or requires multiple sessions.
 - Policy for direct microservice ports in development versus shared deployments.
 - Error/timeout policy; no generic retries for non-idempotent operations.
+- Decide the trusted-device management and revocation flow: how to identify/list devices and revoke one to free one of the 3 slots. Revocation invalidates the record/hash in the backend, making any cookie left on a remote device unusable; the response can only expire the current browser’s cookie when applicable. A trusted device is persistent and independent of normal logout; do not assume logout revokes it.
 
 ## Derived stories
 
@@ -103,5 +105,6 @@ Open decisions include new-account and username handling, verified-email semanti
 6. Point email URLs to frontend pages and define messages that do not promise confirmed delivery.
 7. Configure Vite to use the edge and remove direct browser calls to microservices.
 8. Add tests for sessions/cookies, CSRF, refresh/logout, verification, recovery, and route isolation.
+9. Implement trusted-device management and revocation to recover slots: revoke the record/token hash in the backend so any cookie remaining on a remote device becomes unusable; use the response to expire only the current browser’s cookie when applicable.
 
 “Remember me” and Google sign-in become stories only when a product decision justifies revisiting them.

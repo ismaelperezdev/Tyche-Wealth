@@ -9,6 +9,7 @@ import com.tychewealth.dto.auth.request.LoginRequestDto;
 import com.tychewealth.dto.auth.request.RefreshTokenRequestDto;
 import com.tychewealth.dto.auth.request.RegisterRequestDto;
 import com.tychewealth.dto.auth.request.ResendVerificationEmailRequestDto;
+import com.tychewealth.dto.auth.request.ResetPasswordRequestDto;
 import com.tychewealth.dto.user.UserResponseDto;
 import com.tychewealth.entity.RefreshTokenEntity;
 import com.tychewealth.entity.UserEntity;
@@ -22,6 +23,7 @@ import com.tychewealth.service.helper.auth.AuthLoginHelper;
 import com.tychewealth.service.helper.auth.AuthRefreshTokenHelper;
 import com.tychewealth.service.helper.auth.AuthRegisterHelper;
 import com.tychewealth.service.helper.auth.AuthResendVerificationEmailHelper;
+import com.tychewealth.service.helper.auth.AuthResetPasswordHelper;
 import com.tychewealth.service.helper.auth.AuthValidationHelper;
 import com.tychewealth.service.helper.auth.AuthVerifyEmailHelper;
 import com.tychewealth.service.helper.auth.AuthVerifyLoginDeviceHelper;
@@ -61,6 +63,7 @@ public class AuthServiceImpl implements AuthService {
   private final AccessTokenCodec accessTokenCodec;
   private final TokenValidator tokenValidator;
   private final AuthForgotPasswordHelper authForgotPasswordHelper;
+  private final AuthResetPasswordHelper authResetPasswordHelper;
   private final AuthMetrics authMetrics;
 
   @Override
@@ -78,6 +81,12 @@ public class AuthServiceImpl implements AuthService {
   @Override
   public void forgotPassword(ForgotPasswordRequestDto requestDto) {
     authForgotPasswordHelper.forgotPassword(requestDto);
+  }
+
+  @Override
+  @Transactional
+  public void resetPassword(ResetPasswordRequestDto requestDto) {
+    authResetPasswordHelper.resetPassword(requestDto);
   }
 
   @Override

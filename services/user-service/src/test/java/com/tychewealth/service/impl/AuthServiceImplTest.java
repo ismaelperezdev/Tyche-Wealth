@@ -49,6 +49,7 @@ import com.tychewealth.service.helper.auth.AuthLoginHelper;
 import com.tychewealth.service.helper.auth.AuthRefreshTokenHelper;
 import com.tychewealth.service.helper.auth.AuthRegisterHelper;
 import com.tychewealth.service.helper.auth.AuthResendVerificationEmailHelper;
+import com.tychewealth.service.helper.auth.AuthResetPasswordHelper;
 import com.tychewealth.service.helper.auth.AuthValidationHelper;
 import com.tychewealth.service.helper.auth.AuthVerifyEmailHelper;
 import com.tychewealth.service.helper.auth.AuthVerifyLoginDeviceHelper;
@@ -87,6 +88,7 @@ class AuthServiceImplTest {
   @Mock private AccessTokenCodec accessTokenCodec;
   @Mock private TokenValidator tokenValidator;
   @Mock private AuthForgotPasswordHelper authForgotPasswordHelper;
+  @Mock private AuthResetPasswordHelper authResetPasswordHelper;
   private SimpleMeterRegistry meterRegistry;
   private AuthServiceImpl authService;
 
@@ -107,6 +109,7 @@ class AuthServiceImplTest {
             accessTokenCodec,
             tokenValidator,
             authForgotPasswordHelper,
+            authResetPasswordHelper,
             new AuthMetrics(meterRegistry));
   }
 

@@ -19,6 +19,7 @@ public record AuthRateLimitPropertiesDto(
     @Valid RateLimitDto registerRateLimit,
     @Valid RateLimitDto refreshRateLimit,
     @Valid RateLimitDto forgotPasswordRateLimit,
+    @Valid RateLimitDto resetPasswordRateLimit,
     @Valid RateLimitDto resendVerificationRateLimit,
     @Valid RateLimitDto verifyLoginDeviceRateLimit) {
 
@@ -28,6 +29,8 @@ public record AuthRateLimitPropertiesDto(
     refreshRateLimit = refreshRateLimit == null ? new RateLimitDto(10, 60) : refreshRateLimit;
     forgotPasswordRateLimit =
         forgotPasswordRateLimit == null ? new RateLimitDto(2, 3600) : forgotPasswordRateLimit;
+    resetPasswordRateLimit =
+        resetPasswordRateLimit == null ? new RateLimitDto(5, 3600) : resetPasswordRateLimit;
     resendVerificationRateLimit =
         resendVerificationRateLimit == null
             ? new RateLimitDto(2, 3600)

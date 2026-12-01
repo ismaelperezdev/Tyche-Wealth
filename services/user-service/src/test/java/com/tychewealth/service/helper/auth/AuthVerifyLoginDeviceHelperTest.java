@@ -14,10 +14,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.tychewealth.entity.UserEntity;
+import com.tychewealth.enums.AccessTokenType;
 import com.tychewealth.error.exception.AuthException;
 import com.tychewealth.error.handler.ErrorDefinition;
 import com.tychewealth.repository.UserRepository;
 import com.tychewealth.service.token.AccessTokenCodec;
+import com.tychewealth.service.token.support.OneTimeTokenGuard;
 import com.tychewealth.service.trusteddevice.TrustedDeviceManager;
 import java.time.Duration;
 import java.util.Optional;
@@ -32,7 +34,12 @@ import org.springframework.http.ResponseCookie;
 @ExtendWith(MockitoExtension.class)
 class AuthVerifyLoginDeviceHelperTest {
 
+  private static final AccessTokenCodec.ParsedPurposeToken TEST_PARSED_TOKEN =
+      new AccessTokenCodec.ParsedPurposeToken(
+          TEST_USER_ID, "verification-token-id", java.time.Instant.now().plusSeconds(3600));
+
   @Mock private AccessTokenCodec accessTokenCodec;
+  @Mock private OneTimeTokenGuard oneTimeTokenGuard;
   @Mock private UserRepository userRepository;
   @Mock private TrustedDeviceManager trustedDeviceManager;
 
@@ -49,8 +56,9 @@ class AuthVerifyLoginDeviceHelperTest {
 
   @Test
   void verifyThrowsUnauthorizedWhenUserDoesNotExist() {
-    when(accessTokenCodec.extractVerifyLoginDeviceUserId(TEST_VERIFY_LOGIN_DEVICE_TOKEN))
-        .thenReturn(TEST_USER_ID);
+    when(accessTokenCodec.parseTokenForPurpose(
+            TEST_VERIFY_LOGIN_DEVICE_TOKEN, AccessTokenType.VERIFY_LOGIN_DEVICE))
+        .thenReturn(TEST_PARSED_TOKEN);
     when(userRepository.findByIdAndDeletedAtIsNull(TEST_USER_ID)).thenReturn(Optional.empty());
 
     AuthException exception =
@@ -73,8 +81,9 @@ class AuthVerifyLoginDeviceHelperTest {
             .maxAge(Duration.ofHours(1))
             .build();
 
-    when(accessTokenCodec.extractVerifyLoginDeviceUserId(TEST_VERIFY_LOGIN_DEVICE_TOKEN))
-        .thenReturn(TEST_USER_ID);
+    when(accessTokenCodec.parseTokenForPurpose(
+            TEST_VERIFY_LOGIN_DEVICE_TOKEN, AccessTokenType.VERIFY_LOGIN_DEVICE))
+        .thenReturn(TEST_PARSED_TOKEN);
     when(userRepository.findByIdAndDeletedAtIsNull(TEST_USER_ID)).thenReturn(Optional.of(user));
     when(trustedDeviceManager.createTrustedDeviceCookie(user)).thenReturn(cookie);
 

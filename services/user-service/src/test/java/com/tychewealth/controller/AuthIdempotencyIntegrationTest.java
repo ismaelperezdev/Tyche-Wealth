@@ -1,25 +1,29 @@
 package com.tychewealth.controller;
 
 import static com.tychewealth.constants.TestConstants.TEST_EMAIL_LAURA;
+import static com.tychewealth.constants.TestConstants.TEST_PASSWORD_CONFIRM_MISMATCH;
+import static com.tychewealth.constants.TestConstants.TEST_PASSWORD_NEW_VALID;
 import static com.tychewealth.constants.TestConstants.TEST_PASSWORD_VALID;
-import static com.tychewealth.constants.TestConstants.TEST_TRUSTED_DEVICE_COOKIE_NAME;
+import static com.tychewealth.constants.TestConstants.TEST_REFRESH_TOKEN_EXISTING;
 import static com.tychewealth.constants.TestConstants.TEST_USERNAME_LAURA;
+import static com.tychewealth.testdata.EntityBuilder.buildRefreshToken;
 import static com.tychewealth.testdata.EntityBuilder.buildUser;
-import static com.tychewealth.testhelper.AuthTestHelper.extractCookieValue;
 import static com.tychewealth.testhelper.AuthTestHelper.forgotPasswordStatus;
+import static com.tychewealth.testhelper.AuthTestHelper.refresh;
 import static com.tychewealth.testhelper.AuthTestHelper.resendVerificationStatus;
-import static com.tychewealth.testhelper.AuthTestHelper.verifyLoginDeviceRequest;
+import static com.tychewealth.testhelper.AuthTestHelper.resetPasswordStatus;
 import static com.tychewealth.testhelper.AuthTestHelper.verifyLoginDeviceStatus;
-import static com.tychewealth.testhelper.AuthTestHelper.verifyRegistrationRequest;
 import static com.tychewealth.testhelper.AuthTestHelper.verifyRegistrationStatus;
 import static com.tychewealth.testhelper.ConcurrentTestHelper.runConcurrently;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tychewealth.config.AuthIntegrationTestConfig;
@@ -36,7 +40,7 @@ import com.tychewealth.repository.RefreshTokenRepository;
 import com.tychewealth.repository.TrustedDeviceRepository;
 import com.tychewealth.repository.UserRepository;
 import com.tychewealth.service.token.AccessTokenCodec;
-import jakarta.servlet.http.Cookie;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,7 +49,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.http.HttpHeaders;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
@@ -122,7 +125,7 @@ class AuthIdempotencyIntegrationTest {
   }
 
   @Test
-  void verifyRegistrationConcurrentRetriesReuseExistingTrustedDevice() throws Exception {
+  void verifyRegistrationTokenCanOnlyBeConsumedByOneConcurrentRequest() throws Exception {
     UserEntity user = buildUser(TEST_EMAIL_LAURA, TEST_USERNAME_LAURA, null);
     user.setPassword(passwordEncoder.encode(TEST_PASSWORD_VALID));
     user.setVerified(false);
@@ -130,29 +133,18 @@ class AuthIdempotencyIntegrationTest {
     AuthTokenDto verificationToken =
         accessTokenCodec.generateToken(savedUser, AccessTokenType.VERIFY_EMAIL);
 
-    String setCookieHeader =
-        verifyRegistrationRequest(mockMvc, verificationToken.token())
-            .andReturn()
-            .getResponse()
-            .getHeader(HttpHeaders.SET_COOKIE);
-    Cookie trustedDeviceCookie =
-        new Cookie(
-            TEST_TRUSTED_DEVICE_COOKIE_NAME,
-            extractCookieValue(setCookieHeader, TEST_TRUSTED_DEVICE_COOKIE_NAME));
-
     List<Integer> statuses =
         runConcurrently(
-            () -> verifyRegistrationStatus(mockMvc, verificationToken.token(), trustedDeviceCookie),
-            () ->
-                verifyRegistrationStatus(mockMvc, verificationToken.token(), trustedDeviceCookie));
+            () -> verifyRegistrationStatus(mockMvc, verificationToken.token(), null),
+            () -> verifyRegistrationStatus(mockMvc, verificationToken.token(), null));
 
-    assertEquals(List.of(204, 204), statuses);
+    assertEquals(List.of(204, 401), statuses.stream().sorted().toList());
     assertEquals(1L, trustedDeviceRepository.count());
     assertTrue(userRepository.findById(savedUser.getId()).orElseThrow().isVerified());
   }
 
   @Test
-  void verifyLoginDeviceConcurrentRetriesReuseExistingTrustedDevice() throws Exception {
+  void verifyLoginDeviceTokenCanOnlyBeConsumedByOneConcurrentRequest() throws Exception {
     UserEntity user = buildUser(TEST_EMAIL_LAURA, TEST_USERNAME_LAURA, null);
     user.setPassword(passwordEncoder.encode(TEST_PASSWORD_VALID));
     user.setVerified(true);
@@ -160,23 +152,181 @@ class AuthIdempotencyIntegrationTest {
     AuthTokenDto verificationToken =
         accessTokenCodec.generateToken(savedUser, AccessTokenType.VERIFY_LOGIN_DEVICE);
 
-    String setCookieHeader =
-        verifyLoginDeviceRequest(mockMvc, verificationToken.token())
-            .andReturn()
-            .getResponse()
-            .getHeader(HttpHeaders.SET_COOKIE);
-    Cookie trustedDeviceCookie =
-        new Cookie(
-            TEST_TRUSTED_DEVICE_COOKIE_NAME,
-            extractCookieValue(setCookieHeader, TEST_TRUSTED_DEVICE_COOKIE_NAME));
-    rateLimitConfig.resetAll();
+    List<Integer> statuses =
+        runConcurrently(
+            () -> verifyLoginDeviceStatus(mockMvc, verificationToken.token(), null),
+            () -> verifyLoginDeviceStatus(mockMvc, verificationToken.token(), null));
+
+    assertEquals(List.of(204, 401), statuses.stream().sorted().toList());
+    assertEquals(1L, trustedDeviceRepository.count());
+  }
+
+  @Test
+  void resetPasswordConsumesOnlyTheActiveRecoveryToken() throws Exception {
+    UserEntity user = buildUser(TEST_EMAIL_LAURA, TEST_USERNAME_LAURA, null);
+    user.setPassword(passwordEncoder.encode(TEST_PASSWORD_VALID));
+    user.setVerified(true);
+    UserEntity savedUser = userRepository.save(user);
+    AuthTokenDto recoveryToken =
+        accessTokenCodec.generateToken(savedUser, AccessTokenType.FORGOT_PASSWORD);
+    String recoveryKey = FORGOT_PASSWORD_KEY_PREFIX + savedUser.getId();
+    stringRedisTemplate
+        .opsForValue()
+        .set(recoveryKey, recoveryToken.token(), Duration.ofSeconds(recoveryToken.expiresIn()));
+
+    assertEquals(
+        204,
+        resetPasswordStatus(
+            mockMvc,
+            objectMapper,
+            recoveryToken.token(),
+            TEST_PASSWORD_NEW_VALID,
+            TEST_PASSWORD_NEW_VALID));
+    assertTrue(
+        passwordEncoder.matches(
+            TEST_PASSWORD_NEW_VALID,
+            userRepository.findById(savedUser.getId()).orElseThrow().getPassword()));
+    assertFalse(stringRedisTemplate.hasKey(recoveryKey));
+    assertEquals(
+        401,
+        resetPasswordStatus(
+            mockMvc,
+            objectMapper,
+            recoveryToken.token(),
+            TEST_PASSWORD_NEW_VALID,
+            TEST_PASSWORD_NEW_VALID));
+  }
+
+  @Test
+  void resetPasswordRejectsTokenMissingOrDifferentFromActiveRedisToken() throws Exception {
+    UserEntity user = buildUser(TEST_EMAIL_LAURA, TEST_USERNAME_LAURA, null);
+    user.setPassword(passwordEncoder.encode(TEST_PASSWORD_VALID));
+    user.setVerified(true);
+    UserEntity savedUser = userRepository.save(user);
+    AuthTokenDto recoveryToken =
+        accessTokenCodec.generateToken(savedUser, AccessTokenType.FORGOT_PASSWORD);
+    String recoveryKey = FORGOT_PASSWORD_KEY_PREFIX + savedUser.getId();
+
+    assertEquals(
+        401,
+        resetPasswordStatus(
+            mockMvc,
+            objectMapper,
+            recoveryToken.token(),
+            TEST_PASSWORD_NEW_VALID,
+            TEST_PASSWORD_NEW_VALID));
+
+    stringRedisTemplate
+        .opsForValue()
+        .set(recoveryKey, "different-token", Duration.ofSeconds(recoveryToken.expiresIn()));
+    assertEquals(
+        401,
+        resetPasswordStatus(
+            mockMvc,
+            objectMapper,
+            recoveryToken.token(),
+            TEST_PASSWORD_NEW_VALID,
+            TEST_PASSWORD_NEW_VALID));
+    assertEquals("different-token", stringRedisTemplate.opsForValue().get(recoveryKey));
+    assertTrue(
+        passwordEncoder.matches(
+            TEST_PASSWORD_VALID,
+            userRepository.findById(savedUser.getId()).orElseThrow().getPassword()));
+  }
+
+  @Test
+  void resetPasswordRejectsMismatchedPasswordsWithoutConsumingTheToken() throws Exception {
+    UserEntity user = buildUser(TEST_EMAIL_LAURA, TEST_USERNAME_LAURA, null);
+    user.setPassword(passwordEncoder.encode(TEST_PASSWORD_VALID));
+    user.setVerified(true);
+    UserEntity savedUser = userRepository.save(user);
+    AuthTokenDto recoveryToken =
+        accessTokenCodec.generateToken(savedUser, AccessTokenType.FORGOT_PASSWORD);
+    String recoveryKey = FORGOT_PASSWORD_KEY_PREFIX + savedUser.getId();
+    stringRedisTemplate
+        .opsForValue()
+        .set(recoveryKey, recoveryToken.token(), Duration.ofSeconds(recoveryToken.expiresIn()));
+
+    assertEquals(
+        400,
+        resetPasswordStatus(
+            mockMvc,
+            objectMapper,
+            recoveryToken.token(),
+            TEST_PASSWORD_NEW_VALID,
+            TEST_PASSWORD_CONFIRM_MISMATCH));
+
+    assertEquals(recoveryToken.token(), stringRedisTemplate.opsForValue().get(recoveryKey));
+    assertTrue(
+        passwordEncoder.matches(
+            TEST_PASSWORD_VALID,
+            userRepository.findById(savedUser.getId()).orElseThrow().getPassword()));
+  }
+
+  @Test
+  void resetPasswordRevokesExistingRefreshTokens() throws Exception {
+    UserEntity user = buildUser(TEST_EMAIL_LAURA, TEST_USERNAME_LAURA, null);
+    user.setPassword(passwordEncoder.encode(TEST_PASSWORD_VALID));
+    user.setVerified(true);
+    UserEntity savedUser = userRepository.save(user);
+    refreshTokenRepository.save(
+        buildRefreshToken(
+            TEST_REFRESH_TOKEN_EXISTING, savedUser, Instant.now().plusSeconds(3600), false));
+    AuthTokenDto recoveryToken =
+        accessTokenCodec.generateToken(savedUser, AccessTokenType.FORGOT_PASSWORD);
+    stringRedisTemplate
+        .opsForValue()
+        .set(
+            FORGOT_PASSWORD_KEY_PREFIX + savedUser.getId(),
+            recoveryToken.token(),
+            Duration.ofSeconds(recoveryToken.expiresIn()));
+
+    assertEquals(
+        204,
+        resetPasswordStatus(
+            mockMvc,
+            objectMapper,
+            recoveryToken.token(),
+            TEST_PASSWORD_NEW_VALID,
+            TEST_PASSWORD_NEW_VALID));
+
+    refresh(mockMvc, objectMapper, TEST_REFRESH_TOKEN_EXISTING)
+        .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void onlyOneConcurrentResetCanConsumeTheActiveRecoveryToken() throws Exception {
+    UserEntity user = buildUser(TEST_EMAIL_LAURA, TEST_USERNAME_LAURA, null);
+    user.setPassword(passwordEncoder.encode(TEST_PASSWORD_VALID));
+    user.setVerified(true);
+    UserEntity savedUser = userRepository.save(user);
+    AuthTokenDto recoveryToken =
+        accessTokenCodec.generateToken(savedUser, AccessTokenType.FORGOT_PASSWORD);
+    stringRedisTemplate
+        .opsForValue()
+        .set(
+            FORGOT_PASSWORD_KEY_PREFIX + savedUser.getId(),
+            recoveryToken.token(),
+            Duration.ofSeconds(recoveryToken.expiresIn()));
 
     List<Integer> statuses =
         runConcurrently(
-            () -> verifyLoginDeviceStatus(mockMvc, verificationToken.token(), trustedDeviceCookie),
-            () -> verifyLoginDeviceStatus(mockMvc, verificationToken.token(), trustedDeviceCookie));
+            () ->
+                resetPasswordStatus(
+                    mockMvc,
+                    objectMapper,
+                    recoveryToken.token(),
+                    TEST_PASSWORD_NEW_VALID,
+                    TEST_PASSWORD_NEW_VALID),
+            () ->
+                resetPasswordStatus(
+                    mockMvc,
+                    objectMapper,
+                    recoveryToken.token(),
+                    TEST_PASSWORD_NEW_VALID,
+                    TEST_PASSWORD_NEW_VALID));
 
-    assertEquals(List.of(204, 204), statuses);
-    assertEquals(1L, trustedDeviceRepository.count());
+    assertEquals(List.of(204, 401), statuses.stream().sorted().toList());
+    assertFalse(stringRedisTemplate.hasKey(FORGOT_PASSWORD_KEY_PREFIX + savedUser.getId()));
   }
 }

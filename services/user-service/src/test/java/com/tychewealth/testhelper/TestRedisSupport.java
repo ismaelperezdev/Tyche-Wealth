@@ -25,6 +25,10 @@ public final class TestRedisSupport {
     ValueOperations<String, String> valueOperations = valueOperations(state);
 
     Mockito.when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+    Mockito.when(redisTemplate.hasKey(Mockito.anyString()))
+        .thenAnswer(invocation -> state.hasKey(invocation.getArgument(0)));
+    Mockito.when(redisTemplate.opsForValue().get(Mockito.anyString()))
+        .thenAnswer(invocation -> state.get(invocation.getArgument(0)));
     Mockito.doAnswer(
             invocation -> {
               state.delete(invocation.getArgument(0));
@@ -32,6 +36,22 @@ public final class TestRedisSupport {
             })
         .when(redisTemplate)
         .delete(Mockito.anyString());
+    Mockito.when(
+            redisTemplate.execute(
+                Mockito.<RedisScript<Long>>any(),
+                Mockito.<List<String>>any(),
+                Mockito.anyString(),
+                Mockito.anyString()))
+        .thenAnswer(
+            invocation -> {
+              @SuppressWarnings(UNCHECKED)
+              List<String> keys = invocation.getArgument(1);
+              return state.compareAndConsume(
+                  keys.get(0),
+                  keys.get(1),
+                  invocation.getArgument(2),
+                  Duration.ofMillis(Long.parseLong(invocation.getArgument(3))));
+            });
 
     return redisTemplate;
   }
@@ -148,6 +168,16 @@ public final class TestRedisSupport {
 
     public void delete(String key) {
       entries.remove(key);
+    }
+
+    public synchronized long compareAndConsume(
+        String activeTokenKey, String consumedTokenKey, String token, Duration ttl) {
+      if (!token.equals(get(activeTokenKey)) || hasKey(consumedTokenKey)) {
+        return 0;
+      }
+      set(consumedTokenKey, "1", ttl);
+      delete(activeTokenKey);
+      return 1;
     }
 
     public void deleteAll(Collection<String> keys) {

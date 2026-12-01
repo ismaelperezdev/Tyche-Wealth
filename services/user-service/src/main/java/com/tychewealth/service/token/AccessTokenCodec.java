@@ -118,6 +118,22 @@ public class AccessTokenCodec {
     return parseAccessToken(token).tokenId();
   }
 
+  public ParsedPurposeToken parseTokenForPurpose(String token, AccessTokenType tokenType) {
+    String expectedPurpose = resolvePurpose(tokenType);
+    Claims claims = accessTokenSupport.parseValidatedClaims(token);
+    String tokenId = claims.getId();
+    Date expiration = claims.getExpiration();
+
+    if (!StringUtils.hasText(expectedPurpose)
+        || !expectedPurpose.equals(claims.get(TOKEN_PURPOSE_CLAIM, String.class))
+        || !StringUtils.hasText(tokenId)
+        || expiration == null) {
+      throw unauthorizedException();
+    }
+
+    return new ParsedPurposeToken(parseSubjectAsLong(claims), tokenId, expiration.toInstant());
+  }
+
   public ParsedAccessToken parseAccessToken(String token) {
     Claims claims = accessTokenSupport.parseValidatedClaims(token);
     String purpose = claims.get(TOKEN_PURPOSE_CLAIM, String.class);
@@ -132,6 +148,14 @@ public class AccessTokenCodec {
 
     try {
       return new ParsedAccessToken(Long.valueOf(claims.getSubject()), tokenId);
+    } catch (IllegalArgumentException ex) {
+      throw unauthorizedException();
+    }
+  }
+
+  private Long parseSubjectAsLong(Claims claims) {
+    try {
+      return Long.valueOf(claims.getSubject());
     } catch (IllegalArgumentException ex) {
       throw unauthorizedException();
     }
@@ -194,4 +218,6 @@ public class AccessTokenCodec {
   }
 
   public record ParsedAccessToken(Long userId, String tokenId) {}
+
+  public record ParsedPurposeToken(Long userId, String tokenId, Instant expiresAt) {}
 }

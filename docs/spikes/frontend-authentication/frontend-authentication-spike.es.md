@@ -17,6 +17,7 @@ Permitir que el navegador use un único punto de entrada sin entregar access tok
 - No hay Gateway/BFF en el repositorio. El frontend local usa Vite en `localhost:3002` y actualmente puede apuntar directamente a User Service y Portfolio Service. El CORS añadido para desarrollo no es el contrato final.
 - Login de `user-service` devuelve los tokens Tyche en el cuerpo JSON. Portfolio valida el JWT del usuario y la propiedad de recursos; las llamadas Portfolio→MDS usan autenticación técnica separada. El navegador no debe llamar a MDS.
 - `GET /auth/verify-registration` y `GET /auth/verify-login-device` consumen tokens y cambian estado o crean un dispositivo confiable; ambos pueden devolver la cookie `trusted_device`. Un escáner de enlaces de correo puede abrirlos sin una acción del usuario.
+- `TrustedDeviceManager` persiste el hash del token en `trusted_devices` y limita a 3 los dispositivos confiables por usuario. El login usa la cookie `trusted_device` para reconocer el dispositivo; la cookie es `HttpOnly`, `SameSite=Lax` y tiene un `maxAge` de `Integer.MAX_VALUE` segundos. El logout de User Service revoca refresh token y access token(es) asociados, pero no elimina el dispositivo confiable ni caduca esa cookie. No existe una operación/controller para listar o revocar dispositivos confiables.
 - `GET /auth/forgot-password` recibe un cuerpo con el email, crea un token y solicita el correo. GET con body no es fiable para `fetch` y no representa correctamente una operación con efectos secundarios.
 - No existe una operación que consuma el token de recuperación y establezca una contraseña nueva. El cambio autenticado de contraseña requiere la contraseña actual y no cubre recuperación.
 - `AuthLoginHelper.login` revoca los refresh tokens activos del usuario antes de emitir otro: un nuevo login invalida sesiones renovables anteriores.
@@ -92,6 +93,7 @@ Quedan por decidir: cuentas nuevas y username, email verificado, vinculación co
 - Si el MVP acepta una sesión renovable por usuario o necesita varias.
 - Política de acceso directo a puertos de micros para desarrollo frente a despliegues compartidos.
 - Política de errores/timeouts; no aplicar retries genéricos a operaciones no idempotentes.
+- Decidir el flujo de gestión y revocación de dispositivos confiables: cómo identificarlos/listarlos y revocar un dispositivo para liberar uno de los 3 espacios. La revocación invalida en backend el registro/hash, por lo que cualquier cookie que permanezca en un dispositivo remoto queda inservible; la respuesta solo puede caducar la cookie del navegador actual cuando corresponda. El dispositivo confiable es persistente e independiente del logout normal; no se debe asumir que el logout lo revoca.
 
 ## Historias derivadas
 
@@ -103,5 +105,6 @@ Quedan por decidir: cuentas nuevas y username, email verificado, vinculación co
 6. Apuntar URLs de correo a páginas frontend y definir mensajes que no prometan entrega confirmada.
 7. Configurar Vite para hablar con el borde y retirar llamadas directas del navegador a micros.
 8. Añadir pruebas de sesión/cookies, CSRF, refresh/logout, verificación, recuperación y aislamiento de rutas.
+9. Implementar la gestión y revocación de dispositivos confiables para recuperar slots: revocar en backend el registro/hash del token, de modo que cualquier cookie restante en un dispositivo remoto quede inservible; caducar mediante la respuesta únicamente la cookie del navegador actual cuando corresponda.
 
 “Remember me” y Google solo se convierten en historias cuando haya una decisión de producto que justifique retomarlos.

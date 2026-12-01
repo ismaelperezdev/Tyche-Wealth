@@ -32,6 +32,7 @@ import com.tychewealth.service.helper.auth.AuthLoginHelper;
 import com.tychewealth.service.helper.auth.AuthRefreshTokenHelper;
 import com.tychewealth.service.helper.auth.AuthRegisterHelper;
 import com.tychewealth.service.helper.auth.AuthResendVerificationEmailHelper;
+import com.tychewealth.service.helper.auth.AuthResetPasswordHelper;
 import com.tychewealth.service.helper.auth.AuthValidationHelper;
 import com.tychewealth.service.helper.auth.AuthVerifyEmailHelper;
 import com.tychewealth.service.helper.auth.AuthVerifyLoginDeviceHelper;
@@ -43,6 +44,7 @@ import com.tychewealth.service.token.AccessTokenCodec;
 import com.tychewealth.service.token.TokenStateStore;
 import com.tychewealth.service.token.TokenValidator;
 import com.tychewealth.service.token.support.AccessTokenSupport;
+import com.tychewealth.service.token.support.OneTimeTokenGuard;
 import com.tychewealth.service.token.support.TokenStateSupport;
 import com.tychewealth.service.trusteddevice.TrustedDeviceManager;
 import com.tychewealth.testhelper.TestRedisSupport;
@@ -74,6 +76,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
   AuthResendVerificationEmailHelper.class,
   AuthLoginHelper.class,
   AuthForgotPasswordHelper.class,
+  AuthResetPasswordHelper.class,
   AuthVerifyEmailHelper.class,
   AuthVerifyLoginDeviceHelper.class,
   AuthEmailFactory.class,
@@ -91,6 +94,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
   TokenStateStore.class,
   TokenValidator.class,
   AccessTokenSupport.class,
+  OneTimeTokenGuard.class,
   TokenStateSupport.class,
   AuthRateLimitSupport.class
 })

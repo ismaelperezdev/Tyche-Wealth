@@ -11,16 +11,16 @@ import com.tychewealth.dto.auth.request.LoginRequestDto;
 import com.tychewealth.dto.auth.request.RefreshTokenRequestDto;
 import com.tychewealth.dto.auth.request.RegisterRequestDto;
 import com.tychewealth.dto.auth.request.ResendVerificationEmailRequestDto;
+import com.tychewealth.dto.auth.request.ResetPasswordRequestDto;
+import com.tychewealth.dto.auth.request.VerificationTokenRequestDto;
 import com.tychewealth.dto.user.UserResponseDto;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * HTTP contract for authentication and account-verification operations.
@@ -34,15 +34,26 @@ import org.springframework.web.bind.annotation.RequestParam;
 @Tag(name = "Auth")
 public interface AuthApi {
 
-  @GetMapping(value = "/verify-registration", produces = REQUEST_PRODUCES)
-  ResponseEntity<Void> verifyRegistration(@RequestParam("token") String token);
+  @PostMapping(
+      value = "/verify-registration",
+      consumes = REQUEST_CONSUMES,
+      produces = REQUEST_PRODUCES)
+  ResponseEntity<Void> verifyRegistration(
+      @Valid @RequestBody VerificationTokenRequestDto verificationTokenRequestDto);
 
-  @GetMapping(value = "/verify-login-device", produces = REQUEST_PRODUCES)
-  ResponseEntity<Void> verifyLoginDevice(@RequestParam("token") String token);
+  @PostMapping(
+      value = "/verify-login-device",
+      consumes = REQUEST_CONSUMES,
+      produces = REQUEST_PRODUCES)
+  ResponseEntity<Void> verifyLoginDevice(
+      @Valid @RequestBody VerificationTokenRequestDto verificationTokenRequestDto);
 
-  @GetMapping(value = "/forgot-password", produces = REQUEST_PRODUCES)
+  @PostMapping(value = "/forgot-password", produces = REQUEST_PRODUCES)
   ResponseEntity<Void> forgotPassword(
       @Valid @RequestBody ForgotPasswordRequestDto forgotPasswordRequestDto);
+
+  @PostMapping(value = "/reset-password", consumes = REQUEST_CONSUMES, produces = REQUEST_PRODUCES)
+  ResponseEntity<Void> resetPassword(@Valid @RequestBody ResetPasswordRequestDto requestDto);
 
   @PostMapping(value = "/register", consumes = REQUEST_CONSUMES, produces = REQUEST_PRODUCES)
   ResponseEntity<UserResponseDto> register(@Valid @RequestBody RegisterRequestDto register);

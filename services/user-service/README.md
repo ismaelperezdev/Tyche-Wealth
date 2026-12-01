@@ -52,6 +52,19 @@ Configuration files:
 - Repository root: `application-local.properties`
 - Service-local overrides: `services/user-service/application-local.properties`
 
+### Email verification links
+
+Set `VERIFY_REGISTRATION_URL` and `VERIFY_LOGIN_DEVICE_URL` to the frontend routes, not the user-service API endpoints. For example:
+
+```properties
+VERIFY_REGISTRATION_URL=https://<frontend-host>/verify-registration
+VERIFY_LOGIN_DEVICE_URL=https://<frontend-host>/verify-login-device
+```
+
+The service appends the token as a `token` query parameter. Each frontend page asks the user to confirm and then submits the token to the corresponding `POST /auth/verify-registration` or `POST /auth/verify-login-device` endpoint. Do not configure these values as the backend POST URLs: email links open with `GET`, and verification must require an explicit user action.
+
+Changing these values only affects emails sent afterward; it does not rewrite links already sent. Existing verification tokens expire after 24 hours by default. If an outstanding link targets the old backend route and no longer works, have the user request a fresh verification email or retry the login flow to receive a new device-verification link.
+
 ## Main Components
 
 - API contracts and controller implementations define the externally visible HTTP surface.
