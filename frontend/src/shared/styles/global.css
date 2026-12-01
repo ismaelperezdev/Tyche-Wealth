@@ -1,0 +1,74 @@
+:root {
+  font-family: "DM Sans", "Segoe UI", sans-serif;
+  color: #172f29;
+  background: #f7f8f7;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
+  font-weight: 400;
+
+  --green: #256d56;
+  --green-dark: #143e33;
+  --ink: #172f29;
+  --muted: #78827e;
+  --line: #e5e9e6;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+}
+
+button, input { font: inherit; }
+button { color: inherit; }
+
+button:focus-visible, a:focus-visible, input:focus-visible {
+  outline: 3px solid #9bcbb7;
+  outline-offset: 3px;
+}
+
+/* Full-screen recovery dialog for application errors. */
+.error-dialog {
+  width: min(460px, calc(100% - 32px));
+  max-width: none;
+  max-height: min(90vh, 720px);
+  padding: clamp(24px, 6vw, 40px);
+  overflow: auto;
+  border: 1px solid #e3dfd4;
+  border-radius: 18px;
+  background: #faf9f5;
+  box-shadow: 0 24px 80px rgb(22 43 36 / 22%);
+  color: #23392f;
+  text-align: center;
+}
+
+.error-dialog::backdrop { background: rgb(22 34 31 / 58%); backdrop-filter: blur(3px); }
+
+.error-dialog-image {
+  display: block;
+  width: min(240px, 80%);
+  max-height: min(30vh, 220px);
+  margin: 0 auto 18px;
+  object-fit: contain;
+}
+
+.dialog-eyebrow { margin: 0 0 9px; color: #55745f; font-size: 10px; font-weight: 700; letter-spacing: 1.5px; }
+.error-dialog h2 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: clamp(23px, 6vw, 28px); font-weight: 400; line-height: 1.25; }
+.dialog-description { margin: 12px 0 28px; color: #66736b; font-size: 14px; line-height: 1.65; }
+.dialog-reference { margin: -16px 0 24px; color: #87918b; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.continue-button { width: 100%; min-height: 48px; border: 0; border-radius: 6px; background: #214e3d; color: #fffdf6; cursor: pointer; font-weight: 600; }
+.continue-button:hover { background: #173c30; }
+
+@media (max-width: 480px) {
+  .error-dialog { padding: 24px; }
+  .error-dialog-image { width: min(190px, 75%); max-height: 25vh; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
+}
