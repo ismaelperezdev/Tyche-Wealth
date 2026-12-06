@@ -3,6 +3,7 @@ package com.tychewealth.controller.impl;
 import static com.tychewealth.constants.AuthConstants.AUTHORIZATION_HEADER;
 import static com.tychewealth.constants.SecurityConstants.CACHE_CONTROL_NO_STORE_HEADER_VALUE;
 import static com.tychewealth.constants.SecurityConstants.PRAGMA_NO_CACHE_HEADER_VALUE;
+import static org.springframework.http.HttpHeaders.SET_COOKIE;
 
 import com.tychewealth.constants.LogConstants;
 import com.tychewealth.controller.UserApi;
@@ -16,10 +17,12 @@ import com.tychewealth.service.UserService;
 import com.tychewealth.utils.LogContextFactory;
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.Optional;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -77,6 +80,32 @@ public class UserApiController implements UserApi {
         userId);
 
     return ResponseEntity.ok(response);
+  }
+
+  @Override
+  public ResponseEntity<Void> deleteTrustedDevice(
+      @AuthenticationPrincipal Long userId, Long deviceId) {
+    log.info(
+        LogConstants.REQUEST_START + LogConstants.USER_ID,
+        LogConstants.USER,
+        LogConstants.DELETE_TRUSTED_DEVICE_ACTION,
+        userId);
+
+    Optional<ResponseCookie> revokedDeviceCookie =
+        userService.deleteTrustedDevice(userId, deviceId);
+
+    log.info(
+        LogConstants.REQUEST_SUCCESS + LogConstants.USER_ID,
+        LogConstants.USER,
+        LogConstants.DELETE_TRUSTED_DEVICE_ACTION,
+        userId);
+
+    ResponseEntity.HeadersBuilder<?> response =
+        ResponseEntity.noContent()
+            .header(HttpHeaders.CACHE_CONTROL, CACHE_CONTROL_NO_STORE_HEADER_VALUE)
+            .header(HttpHeaders.PRAGMA, PRAGMA_NO_CACHE_HEADER_VALUE);
+    revokedDeviceCookie.ifPresent(cookie -> response.header(SET_COOKIE, cookie.toString()));
+    return response.build();
   }
 
   @Override

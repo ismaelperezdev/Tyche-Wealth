@@ -131,4 +131,22 @@
 
     </changeSet>
 
+    <changeSet id="add-trusted-devices-revoked-at" author="tyche-wealth">
+
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <not>
+                <columnExists tableName="trusted_devices" columnName="revoked_at"/>
+            </not>
+        </preConditions>
+
+        <addColumn tableName="trusted_devices">
+            <column name="revoked_at" type="TIMESTAMP"/>
+        </addColumn>
+
+        <rollback>
+            <dropColumn tableName="trusted_devices" columnName="revoked_at"/>
+        </rollback>
+
+    </changeSet>
+
 </databaseChangeLog>

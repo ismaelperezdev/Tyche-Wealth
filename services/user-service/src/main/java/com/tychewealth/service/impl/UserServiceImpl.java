@@ -13,8 +13,10 @@ import com.tychewealth.service.helper.user.UserValidationHelper;
 import com.tychewealth.service.token.TokenStateStore;
 import com.tychewealth.service.trusteddevice.TrustedDeviceManager;
 import java.util.List;
+import java.util.Optional;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -50,6 +52,12 @@ public class UserServiceImpl implements UserService {
     return trustedDeviceManager.retrieveActiveDevices(userId).stream()
         .map(trustedDeviceMapper::toDto)
         .toList();
+  }
+
+  @Override
+  public Optional<ResponseCookie> deleteTrustedDevice(Long userId, Long deviceId) {
+    userHelper.findActiveUser(userId);
+    return trustedDeviceManager.revokeTrustedDevice(userId, deviceId);
   }
 
   @Override

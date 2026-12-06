@@ -35,6 +35,7 @@ import static com.tychewealth.constants.TestConstants.TEST_TRUSTED_DEVICE_COOKIE
 import static com.tychewealth.constants.TestConstants.TEST_USERNAME_LAURA;
 import static com.tychewealth.constants.TestConstants.TEST_VERIFY_REGISTRATION_PATH;
 import static com.tychewealth.testdata.EntityBuilder.buildRefreshToken;
+import static com.tychewealth.testdata.EntityBuilder.buildTrustedDevice;
 import static com.tychewealth.testhelper.AuthTestHelper.login;
 import static com.tychewealth.testhelper.AuthTestHelper.loginRequest;
 import static com.tychewealth.testhelper.AuthTestHelper.logout;
@@ -696,6 +697,29 @@ class AuthApiControllerIntegrationTest {
                 .value(ErrorDefinition.AUTH_LOGIN_DEVICE_VERIFICATION_REQUIRED.getType()));
 
     verify(emailSender).send(org.mockito.ArgumentMatchers.any(EmailMessageDto.class));
+  }
+
+  @Test
+  void loginWithExpiredTrustedDeviceMarksItRevokedAndSendsVerificationEmail() throws Exception {
+    UserEntity savedUser = userRepository.saveAndFlush(existingLoginUser);
+    Instant now = Instant.now();
+    var expiredDevice =
+        trustedDeviceRepository.saveAndFlush(
+            buildTrustedDevice(
+                "expired-trusted-device-for-login",
+                savedUser,
+                now.minusSeconds(1),
+                now.minusSeconds(60)));
+
+    loginRequest(mockMvc, objectMapper, validLoginRequest)
+        .andExpect(status().isForbidden())
+        .andExpect(
+            jsonPath("$.code")
+                .value(ErrorDefinition.AUTH_LOGIN_DEVICE_VERIFICATION_REQUIRED.getCode()));
+
+    verify(emailSender).send(org.mockito.ArgumentMatchers.any(EmailMessageDto.class));
+    assertNotNull(
+        trustedDeviceRepository.findById(expiredDevice.getId()).orElseThrow().getRevokedAt());
   }
 
   @Test

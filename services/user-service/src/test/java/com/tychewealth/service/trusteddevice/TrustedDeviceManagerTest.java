@@ -6,12 +6,14 @@ import static com.tychewealth.constants.TestConstants.TEST_TRUSTED_DEVICE_TOKEN;
 import static com.tychewealth.testdata.EntityBuilder.buildUser;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -37,6 +39,7 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -69,7 +72,8 @@ class TrustedDeviceManagerTest {
     user.setId(TRUSTED_DEVICE_USER_ID);
 
     when(userRepository.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
-    when(trustedDeviceRepository.countByUserIdAndExpiresAtAfter(anyLong(), any(Instant.class)))
+    when(trustedDeviceRepository.countByUserIdAndExpiresAtAfterAndRevokedAtIsNull(
+            anyLong(), any(Instant.class)))
         .thenReturn(0L);
 
     var cookie = trustedDeviceManager.createTrustedDeviceCookie(user);
@@ -80,10 +84,10 @@ class TrustedDeviceManagerTest {
     inOrder.verify(userRepository).findByIdForUpdate(user.getId());
     inOrder
         .verify(trustedDeviceRepository)
-        .deleteByUserIdAndExpiresAtBefore(anyLong(), any(Instant.class));
+        .revokeExpiredDevices(anyLong(), any(Instant.class), any(Instant.class));
     inOrder
         .verify(trustedDeviceRepository)
-        .countByUserIdAndExpiresAtAfter(anyLong(), any(Instant.class));
+        .countByUserIdAndExpiresAtAfterAndRevokedAtIsNull(anyLong(), any(Instant.class));
     inOrder.verify(trustedDeviceRepository).save(trustedDeviceCaptor.capture());
 
     TrustedDeviceEntity savedTrustedDevice = trustedDeviceCaptor.getValue();
@@ -100,7 +104,8 @@ class TrustedDeviceManagerTest {
     user.setId(TRUSTED_DEVICE_LIMIT_USER_ID);
 
     when(userRepository.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
-    when(trustedDeviceRepository.countByUserIdAndExpiresAtAfter(anyLong(), any(Instant.class)))
+    when(trustedDeviceRepository.countByUserIdAndExpiresAtAfterAndRevokedAtIsNull(
+            anyLong(), any(Instant.class)))
         .thenReturn(3L);
 
     AuthException exception =
@@ -124,7 +129,7 @@ class TrustedDeviceManagerTest {
     trustedDevice.setLastUsedAt(now.minus(Duration.ofHours(1)));
     setTrustedDeviceCookie();
 
-    when(trustedDeviceRepository.findByUserIdAndTokenHashAndExpiresAtAfter(
+    when(trustedDeviceRepository.findActiveByUserIdAndTokenHashForUpdate(
             anyLong(), anyString(), any(Instant.class)))
         .thenReturn(Optional.of(trustedDevice));
 
@@ -134,7 +139,33 @@ class TrustedDeviceManagerTest {
     assertEquals(TEST_TRUSTED_DEVICE_TOKEN, cookie.getValue());
     verify(trustedDeviceRepository).save(trustedDevice);
     verify(userRepository, never()).findByIdForUpdate(anyLong());
-    verify(trustedDeviceRepository, never()).countByUserIdAndExpiresAtAfter(anyLong(), any());
+    verify(trustedDeviceRepository, never())
+        .countByUserIdAndExpiresAtAfterAndRevokedAtIsNull(anyLong(), any());
+  }
+
+  @Test
+  void createTrustedDeviceCookieIssuesNewTokenWhenPresentedCookieWasRevoked() {
+    UserEntity user = buildUser(TEST_EMAIL_LAURA, null, null);
+    user.setId(TRUSTED_DEVICE_USER_ID);
+    setTrustedDeviceCookie();
+
+    when(trustedDeviceRepository.findActiveByUserIdAndTokenHashForUpdate(
+            anyLong(), anyString(), any(Instant.class)))
+        .thenReturn(Optional.empty());
+    when(userRepository.findByIdForUpdate(TRUSTED_DEVICE_USER_ID)).thenReturn(Optional.of(user));
+    when(trustedDeviceRepository.countByUserIdAndExpiresAtAfterAndRevokedAtIsNull(
+            anyLong(), any(Instant.class)))
+        .thenReturn(0L);
+
+    var cookie = trustedDeviceManager.createTrustedDeviceCookie(user);
+
+    ArgumentCaptor<TrustedDeviceEntity> trustedDeviceCaptor =
+        ArgumentCaptor.forClass(TrustedDeviceEntity.class);
+    verify(trustedDeviceRepository).save(trustedDeviceCaptor.capture());
+    TrustedDeviceEntity newTrustedDevice = trustedDeviceCaptor.getValue();
+    assertNotEquals(Utils.sha256Hex(TEST_TRUSTED_DEVICE_TOKEN), newTrustedDevice.getTokenHash());
+    assertNotEquals(TEST_TRUSTED_DEVICE_TOKEN, cookie.getValue());
+    assertEquals(user, newTrustedDevice.getUser());
   }
 
   @Test
@@ -169,8 +200,9 @@ class TrustedDeviceManagerTest {
   }
 
   @Test
-  void hasReachedTrustedDeviceLimitDeletesExpiredDevicesBeforeCounting() {
-    when(trustedDeviceRepository.countByUserIdAndExpiresAtAfter(anyLong(), any(Instant.class)))
+  void hasReachedTrustedDeviceLimitRevokesExpiredDevicesBeforeCounting() {
+    when(trustedDeviceRepository.countByUserIdAndExpiresAtAfterAndRevokedAtIsNull(
+            anyLong(), any(Instant.class)))
         .thenReturn(3L);
 
     boolean result =
@@ -180,10 +212,10 @@ class TrustedDeviceManagerTest {
     assertTrue(result);
     inOrder
         .verify(trustedDeviceRepository)
-        .deleteByUserIdAndExpiresAtBefore(anyLong(), any(Instant.class));
+        .revokeExpiredDevices(anyLong(), any(Instant.class), any(Instant.class));
     inOrder
         .verify(trustedDeviceRepository)
-        .countByUserIdAndExpiresAtAfter(anyLong(), any(Instant.class));
+        .countByUserIdAndExpiresAtAfterAndRevokedAtIsNull(anyLong(), any(Instant.class));
   }
 
   @Test
@@ -192,7 +224,7 @@ class TrustedDeviceManagerTest {
     user.setId(TRUSTED_DEVICE_USER_ID);
     setTrustedDeviceCookie();
 
-    when(trustedDeviceRepository.findByUserIdAndTokenHashAndExpiresAtAfter(
+    when(trustedDeviceRepository.findByUserIdAndTokenHashAndExpiresAtAfterAndRevokedAtIsNull(
             anyLong(), anyString(), any(Instant.class)))
         .thenReturn(Optional.of(new TrustedDeviceEntity()));
 
@@ -210,7 +242,54 @@ class TrustedDeviceManagerTest {
 
     assertFalse(result);
     verify(trustedDeviceRepository, never())
-        .findByUserIdAndTokenHashAndExpiresAtAfter(anyLong(), anyString(), any(Instant.class));
+        .findByUserIdAndTokenHashAndExpiresAtAfterAndRevokedAtIsNull(
+            anyLong(), anyString(), any(Instant.class));
+  }
+
+  @Test
+  void revokeTrustedDeviceMarksItRevokedAndExpiresCookieWhenItMatchesCurrentDevice() {
+    TrustedDeviceEntity trustedDevice = new TrustedDeviceEntity();
+    trustedDevice.setTokenHash(Utils.sha256Hex(TEST_TRUSTED_DEVICE_TOKEN));
+    setTrustedDeviceCookie();
+    when(trustedDeviceRepository.findActiveByIdAndUserIdForUpdate(
+            eq(42L), eq(TRUSTED_DEVICE_USER_ID), any(Instant.class)))
+        .thenReturn(Optional.of(trustedDevice));
+
+    Optional<ResponseCookie> result =
+        trustedDeviceManager.revokeTrustedDevice(TRUSTED_DEVICE_USER_ID, 42L);
+
+    assertTrue(result.isPresent());
+    assertEquals(TEST_TRUSTED_DEVICE_COOKIE_NAME, result.get().getName());
+    assertEquals(Duration.ZERO, result.get().getMaxAge());
+    assertNotNull(trustedDevice.getRevokedAt());
+  }
+
+  @Test
+  void revokeTrustedDeviceDoesNotReturnCookieWhenItDoesNotMatchCurrentDevice() {
+    TrustedDeviceEntity trustedDevice = new TrustedDeviceEntity();
+    trustedDevice.setTokenHash(Utils.sha256Hex("another-device-token"));
+    setTrustedDeviceCookie();
+    when(trustedDeviceRepository.findActiveByIdAndUserIdForUpdate(
+            eq(42L), eq(TRUSTED_DEVICE_USER_ID), any(Instant.class)))
+        .thenReturn(Optional.of(trustedDevice));
+
+    Optional<ResponseCookie> result =
+        trustedDeviceManager.revokeTrustedDevice(TRUSTED_DEVICE_USER_ID, 42L);
+
+    assertTrue(result.isEmpty());
+    assertNotNull(trustedDevice.getRevokedAt());
+  }
+
+  @Test
+  void revokeTrustedDeviceDoesNothingWhenDeviceDoesNotBelongToUserOrIsInactive() {
+    when(trustedDeviceRepository.findActiveByIdAndUserIdForUpdate(
+            eq(42L), eq(TRUSTED_DEVICE_USER_ID), any(Instant.class)))
+        .thenReturn(Optional.empty());
+
+    Optional<ResponseCookie> result =
+        trustedDeviceManager.revokeTrustedDevice(TRUSTED_DEVICE_USER_ID, 42L);
+
+    assertTrue(result.isEmpty());
   }
 
   private void setTrustedDeviceCookie() {

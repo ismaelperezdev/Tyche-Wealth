@@ -4,6 +4,7 @@ import static com.tychewealth.constants.ApiConstants.REQUEST_CONSUMES;
 import static com.tychewealth.constants.ApiConstants.REQUEST_PRODUCES;
 import static com.tychewealth.constants.ApiConstants.USER_BASE_URL;
 import static com.tychewealth.constants.ApiConstants.USER_ME_TRUSTED_DEVICES_PATH;
+import static com.tychewealth.constants.ApiConstants.USER_ME_TRUSTED_DEVICE_PATH;
 import static com.tychewealth.constants.AuthConstants.AUTHORIZATION_HEADER;
 
 import com.tychewealth.dto.user.TrustedDeviceResponseDto;
@@ -18,6 +19,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -40,6 +42,10 @@ public interface UserApi {
   @GetMapping(value = USER_ME_TRUSTED_DEVICES_PATH)
   ResponseEntity<List<TrustedDeviceResponseDto>> retrieveTrustedDevices(
       @AuthenticationPrincipal Long userId);
+
+  @DeleteMapping(value = USER_ME_TRUSTED_DEVICE_PATH)
+  ResponseEntity<Void> deleteTrustedDevice(
+      @AuthenticationPrincipal Long userId, @PathVariable Long deviceId);
 
   @PatchMapping(value = "/me", consumes = REQUEST_CONSUMES, produces = REQUEST_PRODUCES)
   ResponseEntity<UserResponseDto> update(
