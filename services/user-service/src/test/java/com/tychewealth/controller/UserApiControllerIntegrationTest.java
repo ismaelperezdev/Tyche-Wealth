@@ -1,6 +1,7 @@
 package com.tychewealth.controller;
 
 import static com.tychewealth.constants.ApiConstants.USER_ME_PASSWORD_URL;
+import static com.tychewealth.constants.ApiConstants.USER_ME_TRUSTED_DEVICES_URL;
 import static com.tychewealth.constants.ApiConstants.USER_ME_URL;
 import static com.tychewealth.constants.AuthConstants.AUTHORIZATION_HEADER;
 import static com.tychewealth.constants.AuthConstants.TOKEN_TYPE_BEARER_PREFIX;
@@ -28,6 +29,7 @@ import static com.tychewealth.constants.TestConstants.TEST_UPDATE_USERNAME_REQUE
 import static com.tychewealth.constants.TestConstants.TEST_USERNAME_LAURA;
 import static com.tychewealth.constants.ValidationConstants.NEW_PASSWORD_AND_CONFIRM_MUST_MATCH;
 import static com.tychewealth.testdata.EntityBuilder.buildRefreshToken;
+import static com.tychewealth.testdata.EntityBuilder.buildTrustedDevice;
 import static com.tychewealth.testdata.EntityBuilder.buildUser;
 import static com.tychewealth.testhelper.MetricsTestHelper.counterValue;
 import static com.tychewealth.testhelper.UserTestHelper.createAccessToken;
@@ -55,6 +57,7 @@ import com.tychewealth.config.UserIntegrationTestConfig;
 import com.tychewealth.entity.UserEntity;
 import com.tychewealth.error.handler.ErrorDefinition;
 import com.tychewealth.repository.RefreshTokenRepository;
+import com.tychewealth.repository.TrustedDeviceRepository;
 import com.tychewealth.repository.UserRepository;
 import com.tychewealth.service.token.AccessTokenCodec;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -81,6 +84,7 @@ class UserApiControllerIntegrationTest {
   @Autowired private ObjectMapper objectMapper;
   @Autowired private MeterRegistry meterRegistry;
   @Autowired private RefreshTokenRepository refreshTokenRepository;
+  @Autowired private TrustedDeviceRepository trustedDeviceRepository;
   @Autowired private UserRepository userRepository;
   @Autowired private AccessTokenCodec accessTokenCodec;
   @Autowired private PasswordEncoder passwordEncoder;
@@ -90,11 +94,52 @@ class UserApiControllerIntegrationTest {
   @BeforeEach
   void setUp() {
     refreshTokenRepository.deleteAll();
+    trustedDeviceRepository.deleteAll();
     userRepository.deleteAll();
     existingUser =
         buildUser(
             TEST_EMAIL_LAURA, TEST_USERNAME_LAURA, passwordEncoder.encode(TEST_PASSWORD_VALID));
     existingUser.setVerified(true);
+  }
+
+  @Test
+  void retrieveTrustedDevicesReturnsOnlyActiveDevicesForAuthenticatedUserWithoutTokenData()
+      throws Exception {
+    UserEntity saved = userRepository.saveAndFlush(existingUser);
+    UserEntity otherUser =
+        buildUser(
+            TEST_OTHER_EMAIL, TEST_OCCUPIED_USERNAME, passwordEncoder.encode(TEST_PASSWORD_VALID));
+    otherUser.setVerified(true);
+    otherUser = userRepository.saveAndFlush(otherUser);
+    Instant now = Instant.now();
+    var ownDevice =
+        trustedDeviceRepository.saveAndFlush(
+            buildTrustedDevice("own-device-token", saved, now.plusSeconds(3600), now));
+    trustedDeviceRepository.saveAndFlush(
+        buildTrustedDevice("expired-device-token", saved, now.minusSeconds(1), now));
+    trustedDeviceRepository.saveAndFlush(
+        buildTrustedDevice("other-user-device-token", otherUser, now.plusSeconds(3600), now));
+    String accessToken = createAccessToken(accessTokenCodec, saved);
+
+    mockMvc
+        .perform(
+            get(USER_ME_TRUSTED_DEVICES_URL)
+                .header(AUTHORIZATION_HEADER, TOKEN_TYPE_BEARER_PREFIX + accessToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].id").value(ownDevice.getId()))
+        .andExpect(jsonPath("$[0].createdAt").exists())
+        .andExpect(jsonPath("$[0].lastUsedAt").exists())
+        .andExpect(jsonPath("$[0].expiresAt").exists())
+        .andExpect(jsonPath("$[1]").doesNotExist())
+        .andExpect(jsonPath("$[0].tokenHash").doesNotExist());
+  }
+
+  @Test
+  void retrieveTrustedDevicesReturnsUnauthorizedWhenUserIsNotAuthenticated() throws Exception {
+    mockMvc
+        .perform(get(USER_ME_TRUSTED_DEVICES_URL))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value(ErrorDefinition.UNAUTHORIZED.getCode()));
   }
 
   @Test

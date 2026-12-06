@@ -17,6 +17,7 @@ import com.tychewealth.entity.TrustedDeviceEntity;
 import com.tychewealth.entity.UserEntity;
 import com.tychewealth.enums.EmailSendResult;
 import com.tychewealth.error.handler.ErrorHandler;
+import com.tychewealth.mapper.user.TrustedDeviceMapperImpl;
 import com.tychewealth.mapper.user.UserMapperImpl;
 import com.tychewealth.monitoring.AuthMetrics;
 import com.tychewealth.monitoring.UserMetrics;
@@ -89,6 +90,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
   UserMetrics.class,
   ErrorHandler.class,
   UserMapperImpl.class,
+  TrustedDeviceMapperImpl.class,
   EmailTemplateSupport.class,
   AccessTokenCodec.class,
   TokenStateStore.class,

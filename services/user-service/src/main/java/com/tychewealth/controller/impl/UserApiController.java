@@ -6,6 +6,7 @@ import static com.tychewealth.constants.SecurityConstants.PRAGMA_NO_CACHE_HEADER
 
 import com.tychewealth.constants.LogConstants;
 import com.tychewealth.controller.UserApi;
+import com.tychewealth.dto.user.TrustedDeviceResponseDto;
 import com.tychewealth.dto.user.UserResponseDto;
 import com.tychewealth.dto.user.request.UserPasswordUpdateRequestDto;
 import com.tychewealth.dto.user.request.UserUpdateRequestDto;
@@ -14,6 +15,7 @@ import com.tychewealth.monitoring.UserMetrics;
 import com.tychewealth.service.UserService;
 import com.tychewealth.utils.LogContextFactory;
 import jakarta.validation.Valid;
+import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
@@ -55,6 +57,26 @@ public class UserApiController implements UserApi {
         response.getId());
 
     return ResponseEntity.status(HttpStatus.OK).body(response);
+  }
+
+  @Override
+  public ResponseEntity<List<TrustedDeviceResponseDto>> retrieveTrustedDevices(
+      @AuthenticationPrincipal Long userId) {
+    log.info(
+        LogConstants.REQUEST_START + LogConstants.USER_ID,
+        LogConstants.USER,
+        LogConstants.RETRIEVE_TRUSTED_DEVICES_ACTION,
+        userId);
+
+    List<TrustedDeviceResponseDto> response = userService.retrieveTrustedDevices(userId);
+
+    log.info(
+        LogConstants.REQUEST_SUCCESS + LogConstants.USER_ID,
+        LogConstants.USER,
+        LogConstants.RETRIEVE_TRUSTED_DEVICES_ACTION,
+        userId);
+
+    return ResponseEntity.ok(response);
   }
 
   @Override

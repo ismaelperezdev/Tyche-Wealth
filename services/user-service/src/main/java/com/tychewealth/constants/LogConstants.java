@@ -18,6 +18,7 @@ public final class LogConstants {
   public static final String RATE_LIMIT_ACTION = "[rate-limit]";
   public static final String LOGOUT_ACTION = "[logout]";
   public static final String RETRIEVE_ACTION = "[retrieve]";
+  public static final String RETRIEVE_TRUSTED_DEVICES_ACTION = "[retrieve-trusted-devices]";
   public static final String UPDATE_ACTION = "[update]";
   public static final String UPDATE_PASSWORD_ACTION = "[update-password]";
   public static final String DELETE_ACTION = "[delete]";
