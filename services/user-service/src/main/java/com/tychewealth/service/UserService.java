@@ -5,6 +5,8 @@ import com.tychewealth.dto.user.UserResponseDto;
 import com.tychewealth.dto.user.request.UserPasswordUpdateRequestDto;
 import com.tychewealth.dto.user.request.UserUpdateRequestDto;
 import java.util.List;
+import java.util.Optional;
+import org.springframework.http.ResponseCookie;
 
 /**
  * Application service contract for authenticated user-account operations.
@@ -18,6 +20,8 @@ public interface UserService {
   UserResponseDto retrieve(Long userId);
 
   List<TrustedDeviceResponseDto> retrieveTrustedDevices(Long userId);
+
+  Optional<ResponseCookie> deleteTrustedDevice(Long userId, Long deviceId);
 
   UserResponseDto update(Long userId, UserUpdateRequestDto updateRequest);
 

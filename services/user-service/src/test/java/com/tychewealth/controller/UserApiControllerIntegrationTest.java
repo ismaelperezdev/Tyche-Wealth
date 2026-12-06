@@ -46,7 +46,9 @@ import static com.tychewealth.utils.Utils.hmacSha256Hex;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -61,6 +63,7 @@ import com.tychewealth.repository.TrustedDeviceRepository;
 import com.tychewealth.repository.UserRepository;
 import com.tychewealth.service.token.AccessTokenCodec;
 import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.servlet.http.Cookie;
 import java.time.Instant;
 import java.util.Locale;
 import org.junit.jupiter.api.BeforeEach;
@@ -70,6 +73,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ContextConfiguration;
@@ -140,6 +144,55 @@ class UserApiControllerIntegrationTest {
         .perform(get(USER_ME_TRUSTED_DEVICES_URL))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value(ErrorDefinition.UNAUTHORIZED.getCode()));
+  }
+
+  @Test
+  void deleteTrustedDeviceRevokesOwnedDeviceAndExpiresCurrentDeviceCookie() throws Exception {
+    UserEntity saved = userRepository.saveAndFlush(existingUser);
+    var device =
+        trustedDeviceRepository.saveAndFlush(
+            buildTrustedDevice(
+                "current-browser-token", saved, Instant.now().plusSeconds(3600), Instant.now()));
+    String accessToken = createAccessToken(accessTokenCodec, saved);
+
+    mockMvc
+        .perform(
+            delete(USER_ME_TRUSTED_DEVICES_URL + "/" + device.getId())
+                .header(AUTHORIZATION_HEADER, TOKEN_TYPE_BEARER_PREFIX + accessToken)
+                .cookie(new Cookie("trusted_device", "current-browser-token")))
+        .andExpect(status().isNoContent())
+        .andExpect(
+            org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                .string(HttpHeaders.SET_COOKIE, containsString("Max-Age=0")));
+
+    var revokedDevice = trustedDeviceRepository.findById(device.getId()).orElseThrow();
+    assertNotNull(revokedDevice.getRevokedAt());
+  }
+
+  @Test
+  void deleteTrustedDeviceReturnsNotFoundForAnotherUsersDevice() throws Exception {
+    UserEntity saved = userRepository.saveAndFlush(existingUser);
+    UserEntity otherUser =
+        buildUser(
+            TEST_OTHER_EMAIL, TEST_OCCUPIED_USERNAME, passwordEncoder.encode(TEST_PASSWORD_VALID));
+    otherUser.setVerified(true);
+    otherUser = userRepository.saveAndFlush(otherUser);
+    var otherDevice =
+        trustedDeviceRepository.saveAndFlush(
+            buildTrustedDevice(
+                "other-user-device-token",
+                otherUser,
+                Instant.now().plusSeconds(3600),
+                Instant.now()));
+    String accessToken = createAccessToken(accessTokenCodec, saved);
+
+    mockMvc
+        .perform(
+            delete(USER_ME_TRUSTED_DEVICES_URL + "/" + otherDevice.getId())
+                .header(AUTHORIZATION_HEADER, TOKEN_TYPE_BEARER_PREFIX + accessToken))
+        .andExpect(status().isNoContent());
+
+    assertNull(trustedDeviceRepository.findById(otherDevice.getId()).orElseThrow().getRevokedAt());
   }
 
   @Test

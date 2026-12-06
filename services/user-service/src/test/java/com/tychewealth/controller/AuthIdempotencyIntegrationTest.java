@@ -7,6 +7,7 @@ import static com.tychewealth.constants.TestConstants.TEST_PASSWORD_VALID;
 import static com.tychewealth.constants.TestConstants.TEST_REFRESH_TOKEN_EXISTING;
 import static com.tychewealth.constants.TestConstants.TEST_USERNAME_LAURA;
 import static com.tychewealth.testdata.EntityBuilder.buildRefreshToken;
+import static com.tychewealth.testdata.EntityBuilder.buildTrustedDevice;
 import static com.tychewealth.testdata.EntityBuilder.buildUser;
 import static com.tychewealth.testhelper.AuthTestHelper.forgotPasswordStatus;
 import static com.tychewealth.testhelper.AuthTestHelper.refresh;
@@ -40,6 +41,8 @@ import com.tychewealth.repository.RefreshTokenRepository;
 import com.tychewealth.repository.TrustedDeviceRepository;
 import com.tychewealth.repository.UserRepository;
 import com.tychewealth.service.token.AccessTokenCodec;
+import com.tychewealth.service.trusteddevice.TrustedDeviceManager;
+import jakarta.servlet.http.Cookie;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -49,9 +52,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 @SpringBootTest(classes = AuthIntegrationTestConfig.class)
 @ContextConfiguration(initializers = AuthIntegrationTestConfig.Initializer.class)
@@ -70,6 +76,7 @@ class AuthIdempotencyIntegrationTest {
   @Autowired private AuthRateLimitConfig rateLimitConfig;
   @Autowired private StringRedisTemplate stringRedisTemplate;
   @Autowired private AccessTokenCodec accessTokenCodec;
+  @Autowired private TrustedDeviceManager trustedDeviceManager;
 
   @BeforeEach
   void setUp() {
@@ -159,6 +166,39 @@ class AuthIdempotencyIntegrationTest {
 
     assertEquals(List.of(204, 401), statuses.stream().sorted().toList());
     assertEquals(1L, trustedDeviceRepository.count());
+  }
+
+  @Test
+  void concurrentDeviceRenewalAndRevocationLeaveTheOriginalDeviceRevoked() throws Exception {
+    UserEntity user = buildUser(TEST_EMAIL_LAURA, TEST_USERNAME_LAURA, null);
+    user.setPassword(passwordEncoder.encode(TEST_PASSWORD_VALID));
+    user.setVerified(true);
+    UserEntity savedUser = userRepository.saveAndFlush(user);
+    String trustedDeviceToken = "trusted-device-concurrent-revocation";
+    Instant now = Instant.now();
+    var trustedDevice =
+        trustedDeviceRepository.saveAndFlush(
+            buildTrustedDevice(trustedDeviceToken, savedUser, now.plusSeconds(3600), now));
+
+    runConcurrently(
+        () -> {
+          MockHttpServletRequest request = new MockHttpServletRequest();
+          request.setCookies(new Cookie("trusted_device", trustedDeviceToken));
+          RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+          try {
+            trustedDeviceManager.createTrustedDeviceCookie(savedUser);
+          } finally {
+            RequestContextHolder.resetRequestAttributes();
+          }
+          return null;
+        },
+        () -> {
+          trustedDeviceManager.revokeTrustedDevice(savedUser.getId(), trustedDevice.getId());
+          return null;
+        });
+
+    assertNotNull(
+        trustedDeviceRepository.findById(trustedDevice.getId()).orElseThrow().getRevokedAt());
   }
 
   @Test

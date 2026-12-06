@@ -57,7 +57,7 @@ public class TrustedDeviceManager {
 
     if (StringUtils.hasText(trustedDeviceToken)) {
       Optional<TrustedDeviceEntity> existingTrustedDevice =
-          trustedDeviceRepository.findByUserIdAndTokenHashAndExpiresAtAfter(
+          trustedDeviceRepository.findActiveByUserIdAndTokenHashForUpdate(
               user.getId(), Utils.sha256Hex(trustedDeviceToken), now);
 
       if (existingTrustedDevice.isPresent()) {
@@ -97,19 +97,20 @@ public class TrustedDeviceManager {
   }
 
   public void validateTrustedDeviceLimit(Long userId, Instant now) {
-    trustedDeviceRepository.deleteByUserIdAndExpiresAtBefore(userId, now);
+    trustedDeviceRepository.revokeExpiredDevices(userId, now, now);
 
-    if (trustedDeviceRepository.countByUserIdAndExpiresAtAfter(userId, now)
+    if (trustedDeviceRepository.countByUserIdAndExpiresAtAfterAndRevokedAtIsNull(userId, now)
         >= MAX_TRUSTED_DEVICES_PER_USER) {
       throw new AuthException(
           ErrorDefinition.AUTH_TRUSTED_DEVICE_LIMIT_REACHED, null, HttpStatus.CONFLICT);
     }
   }
 
+  @Transactional
   public boolean hasReachedTrustedDeviceLimit(Long userId) {
     Instant now = Instant.now();
-    trustedDeviceRepository.deleteByUserIdAndExpiresAtBefore(userId, now);
-    return trustedDeviceRepository.countByUserIdAndExpiresAtAfter(userId, now)
+    trustedDeviceRepository.revokeExpiredDevices(userId, now, now);
+    return trustedDeviceRepository.countByUserIdAndExpiresAtAfterAndRevokedAtIsNull(userId, now)
         >= MAX_TRUSTED_DEVICES_PER_USER;
   }
 
@@ -119,14 +120,36 @@ public class TrustedDeviceManager {
         .map(Utils::sha256Hex)
         .flatMap(
             tokenHash ->
-                trustedDeviceRepository.findByUserIdAndTokenHashAndExpiresAtAfter(
+                trustedDeviceRepository.findByUserIdAndTokenHashAndExpiresAtAfterAndRevokedAtIsNull(
                     user.getId(), tokenHash, now))
         .isPresent();
   }
 
   public List<TrustedDeviceEntity> retrieveActiveDevices(Long userId) {
-    return trustedDeviceRepository.findByUserIdAndExpiresAtAfterOrderByCreatedAtDesc(
-        userId, Instant.now());
+    return trustedDeviceRepository
+        .findByUserIdAndExpiresAtAfterAndRevokedAtIsNullOrderByCreatedAtDesc(userId, Instant.now());
+  }
+
+  @Transactional
+  public Optional<ResponseCookie> revokeTrustedDevice(Long userId, Long deviceId) {
+    Instant now = Instant.now();
+    Optional<TrustedDeviceEntity> matchingDevice =
+        trustedDeviceRepository.findActiveByIdAndUserIdForUpdate(deviceId, userId, now);
+    if (matchingDevice.isEmpty()) {
+      return Optional.empty();
+    }
+
+    TrustedDeviceEntity trustedDevice = matchingDevice.get();
+
+    trustedDevice.setRevokedAt(now);
+
+    Optional<String> currentToken = extractTrustedDeviceToken();
+    if (currentToken.isPresent()
+        && trustedDevice.getTokenHash().equals(Utils.sha256Hex(currentToken.get()))) {
+      return Optional.of(buildTrustedDeviceCookie(currentToken.get(), Duration.ZERO));
+    }
+
+    return Optional.empty();
   }
 
   private Optional<String> extractTrustedDeviceToken() {

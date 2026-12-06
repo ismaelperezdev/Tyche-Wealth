@@ -30,12 +30,14 @@ import com.tychewealth.service.token.TokenStateStore;
 import com.tychewealth.service.trusteddevice.TrustedDeviceManager;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.ResponseCookie;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -99,6 +101,21 @@ class UserServiceImplTest {
     assertEquals(List.of(responseDto), result);
     verify(userHelper).findActiveUser(TEST_USER_ID);
     verify(trustedDeviceManager).retrieveActiveDevices(TEST_USER_ID);
+  }
+
+  @Test
+  void deleteTrustedDeviceValidatesUserAndDelegatesRevocation() {
+    UserEntity user = buildUser(TEST_EMAIL_LAURA, TEST_USERNAME_LAURA, TEST_ENCODED_PASSWORD);
+    ResponseCookie expiredCookie = ResponseCookie.from("trusted_device", "").maxAge(0).build();
+    when(userHelper.findActiveUser(TEST_USER_ID)).thenReturn(user);
+    when(trustedDeviceManager.revokeTrustedDevice(TEST_USER_ID, 42L))
+        .thenReturn(Optional.of(expiredCookie));
+
+    Optional<ResponseCookie> result = userService.deleteTrustedDevice(TEST_USER_ID, 42L);
+
+    assertSame(expiredCookie, result.orElseThrow());
+    verify(userHelper).findActiveUser(TEST_USER_ID);
+    verify(trustedDeviceManager).revokeTrustedDevice(TEST_USER_ID, 42L);
   }
 
   @Test

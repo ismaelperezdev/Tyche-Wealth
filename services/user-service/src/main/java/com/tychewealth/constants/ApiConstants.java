@@ -22,6 +22,8 @@ public class ApiConstants {
   public static final String USER_ME_URL = USER_BASE_URL + "/me";
   public static final String USER_ME_PASSWORD_URL = USER_ME_URL + "/password";
   public static final String USER_ME_TRUSTED_DEVICES_PATH = "/me/trusted-devices";
+  public static final String USER_ME_TRUSTED_DEVICE_PATH =
+      USER_ME_TRUSTED_DEVICES_PATH + "/{deviceId}";
   public static final String USER_ME_TRUSTED_DEVICES_URL =
       USER_BASE_URL + USER_ME_TRUSTED_DEVICES_PATH;
 
