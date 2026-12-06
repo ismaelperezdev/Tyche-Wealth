@@ -16,14 +16,20 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.tychewealth.dto.user.TrustedDeviceResponseDto;
 import com.tychewealth.dto.user.UserResponseDto;
 import com.tychewealth.dto.user.request.UserPasswordUpdateRequestDto;
 import com.tychewealth.dto.user.request.UserUpdateRequestDto;
+import com.tychewealth.entity.TrustedDeviceEntity;
 import com.tychewealth.entity.UserEntity;
+import com.tychewealth.mapper.user.TrustedDeviceMapper;
 import com.tychewealth.mapper.user.UserMapper;
 import com.tychewealth.service.helper.user.UserHelper;
 import com.tychewealth.service.helper.user.UserValidationHelper;
 import com.tychewealth.service.token.TokenStateStore;
+import com.tychewealth.service.trusteddevice.TrustedDeviceManager;
+import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -37,9 +43,11 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 class UserServiceImplTest {
 
   @Mock private UserMapper userMapper;
+  @Mock private TrustedDeviceMapper trustedDeviceMapper;
   @Mock private UserHelper userHelper;
   @Mock private UserValidationHelper userValidationHelper;
   @Mock private TokenStateStore tokenStateStore;
+  @Mock private TrustedDeviceManager trustedDeviceManager;
 
   @InjectMocks private UserServiceImpl userService;
 
@@ -64,6 +72,33 @@ class UserServiceImplTest {
     assertSame(responseDto, result);
     verify(userHelper).findActiveUser(TEST_USER_ID);
     verify(userMapper).toDto(user);
+  }
+
+  @Test
+  void retrieveTrustedDevicesVerifiesUserAndReturnsPublicDeviceMetadata() {
+    UserEntity user = buildUser(TEST_EMAIL_LAURA, TEST_USERNAME_LAURA, TEST_ENCODED_PASSWORD);
+    Instant now = Instant.now();
+    TrustedDeviceEntity trustedDevice = new TrustedDeviceEntity();
+    trustedDevice.setId(42L);
+    trustedDevice.setCreatedAt(now.minusSeconds(60));
+    trustedDevice.setLastUsedAt(now);
+    trustedDevice.setExpiresAt(now.plusSeconds(3600));
+    TrustedDeviceResponseDto responseDto =
+        new TrustedDeviceResponseDto(
+            42L,
+            trustedDevice.getCreatedAt(),
+            trustedDevice.getLastUsedAt(),
+            trustedDevice.getExpiresAt());
+    when(userHelper.findActiveUser(TEST_USER_ID)).thenReturn(user);
+    when(trustedDeviceManager.retrieveActiveDevices(TEST_USER_ID))
+        .thenReturn(List.of(trustedDevice));
+    when(trustedDeviceMapper.toDto(trustedDevice)).thenReturn(responseDto);
+
+    List<TrustedDeviceResponseDto> result = userService.retrieveTrustedDevices(TEST_USER_ID);
+
+    assertEquals(List.of(responseDto), result);
+    verify(userHelper).findActiveUser(TEST_USER_ID);
+    verify(trustedDeviceManager).retrieveActiveDevices(TEST_USER_ID);
   }
 
   @Test

@@ -11,6 +11,7 @@ import jakarta.servlet.http.Cookie;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
@@ -121,6 +122,11 @@ public class TrustedDeviceManager {
                 trustedDeviceRepository.findByUserIdAndTokenHashAndExpiresAtAfter(
                     user.getId(), tokenHash, now))
         .isPresent();
+  }
+
+  public List<TrustedDeviceEntity> retrieveActiveDevices(Long userId) {
+    return trustedDeviceRepository.findByUserIdAndExpiresAtAfterOrderByCreatedAtDesc(
+        userId, Instant.now());
   }
 
   private Optional<String> extractTrustedDeviceToken() {

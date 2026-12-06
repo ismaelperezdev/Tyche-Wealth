@@ -8,6 +8,7 @@ import com.tychewealth.controller.impl.UserApiController;
 import com.tychewealth.entity.RefreshTokenEntity;
 import com.tychewealth.entity.UserEntity;
 import com.tychewealth.error.handler.ErrorHandler;
+import com.tychewealth.mapper.user.TrustedDeviceMapperImpl;
 import com.tychewealth.mapper.user.UserMapperImpl;
 import com.tychewealth.monitoring.AuthMetrics;
 import com.tychewealth.monitoring.UserMetrics;
@@ -22,6 +23,7 @@ import com.tychewealth.service.token.TokenStateStore;
 import com.tychewealth.service.token.TokenValidator;
 import com.tychewealth.service.token.support.AccessTokenSupport;
 import com.tychewealth.service.token.support.TokenStateSupport;
+import com.tychewealth.service.trusteddevice.TrustedDeviceManager;
 import com.tychewealth.testhelper.TestRedisSupport;
 import org.mockito.Mockito;
 import org.springframework.boot.SpringBootConfiguration;
@@ -51,8 +53,10 @@ import org.springframework.data.redis.core.RedisTemplate;
   UserMetrics.class,
   ErrorHandler.class,
   UserMapperImpl.class,
+  TrustedDeviceMapperImpl.class,
   UserHelper.class,
-  UserValidationHelper.class
+  UserValidationHelper.class,
+  TrustedDeviceManager.class
 })
 @EnableJpaRepositories(basePackageClasses = {UserRepository.class, RefreshTokenRepository.class})
 @EntityScan(basePackageClasses = {UserEntity.class, RefreshTokenEntity.class})

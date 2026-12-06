@@ -1,14 +1,18 @@
 package com.tychewealth.service.impl;
 
+import com.tychewealth.dto.user.TrustedDeviceResponseDto;
 import com.tychewealth.dto.user.UserResponseDto;
 import com.tychewealth.dto.user.request.UserPasswordUpdateRequestDto;
 import com.tychewealth.dto.user.request.UserUpdateRequestDto;
 import com.tychewealth.entity.UserEntity;
+import com.tychewealth.mapper.user.TrustedDeviceMapper;
 import com.tychewealth.mapper.user.UserMapper;
 import com.tychewealth.service.UserService;
 import com.tychewealth.service.helper.user.UserHelper;
 import com.tychewealth.service.helper.user.UserValidationHelper;
 import com.tychewealth.service.token.TokenStateStore;
+import com.tychewealth.service.trusteddevice.TrustedDeviceManager;
+import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -29,13 +33,23 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class UserServiceImpl implements UserService {
 
   private final UserMapper userMapper;
+  private final TrustedDeviceMapper trustedDeviceMapper;
   private final UserHelper userHelper;
   private final UserValidationHelper userValidationHelper;
   private final TokenStateStore tokenStateStore;
+  private final TrustedDeviceManager trustedDeviceManager;
 
   @Override
   public UserResponseDto retrieve(Long userId) {
     return userMapper.toDto(userHelper.findActiveUser(userId));
+  }
+
+  @Override
+  public List<TrustedDeviceResponseDto> retrieveTrustedDevices(Long userId) {
+    userHelper.findActiveUser(userId);
+    return trustedDeviceManager.retrieveActiveDevices(userId).stream()
+        .map(trustedDeviceMapper::toDto)
+        .toList();
   }
 
   @Override

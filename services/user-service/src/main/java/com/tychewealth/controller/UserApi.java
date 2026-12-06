@@ -3,13 +3,16 @@ package com.tychewealth.controller;
 import static com.tychewealth.constants.ApiConstants.REQUEST_CONSUMES;
 import static com.tychewealth.constants.ApiConstants.REQUEST_PRODUCES;
 import static com.tychewealth.constants.ApiConstants.USER_BASE_URL;
+import static com.tychewealth.constants.ApiConstants.USER_ME_TRUSTED_DEVICES_PATH;
 import static com.tychewealth.constants.AuthConstants.AUTHORIZATION_HEADER;
 
+import com.tychewealth.dto.user.TrustedDeviceResponseDto;
 import com.tychewealth.dto.user.UserResponseDto;
 import com.tychewealth.dto.user.request.UserPasswordUpdateRequestDto;
 import com.tychewealth.dto.user.request.UserUpdateRequestDto;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -33,6 +36,10 @@ public interface UserApi {
 
   @GetMapping(value = "/me")
   ResponseEntity<UserResponseDto> retrieve(@AuthenticationPrincipal Long userId);
+
+  @GetMapping(value = USER_ME_TRUSTED_DEVICES_PATH)
+  ResponseEntity<List<TrustedDeviceResponseDto>> retrieveTrustedDevices(
+      @AuthenticationPrincipal Long userId);
 
   @PatchMapping(value = "/me", consumes = REQUEST_CONSUMES, produces = REQUEST_PRODUCES)
   ResponseEntity<UserResponseDto> update(

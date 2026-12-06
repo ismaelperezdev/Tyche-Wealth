@@ -1,8 +1,10 @@
 package com.tychewealth.service;
 
+import com.tychewealth.dto.user.TrustedDeviceResponseDto;
 import com.tychewealth.dto.user.UserResponseDto;
 import com.tychewealth.dto.user.request.UserPasswordUpdateRequestDto;
 import com.tychewealth.dto.user.request.UserUpdateRequestDto;
+import java.util.List;
 
 /**
  * Application service contract for authenticated user-account operations.
@@ -14,6 +16,8 @@ import com.tychewealth.dto.user.request.UserUpdateRequestDto;
 public interface UserService {
 
   UserResponseDto retrieve(Long userId);
+
+  List<TrustedDeviceResponseDto> retrieveTrustedDevices(Long userId);
 
   UserResponseDto update(Long userId, UserUpdateRequestDto updateRequest);
 
