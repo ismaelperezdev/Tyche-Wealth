@@ -1,0 +1,244 @@
+# Spike: Spring Boot Gateway/BFF for the Frontend
+
+## Investigation
+
+This spike investigates adding one edge service combining BFF responsibilities with an API Gateway that has explicit routes. The agreed direction is a Spring Boot MVC service, a single instance, and in-memory sessions. A VPS, Cloudflare, and production-edge configuration are deferred until the frontend is further along.
+
+The browser will communicate with the BFF and will not receive Tyche access or refresh tokens. The BFF will authenticate the browser session and delegate to the existing services. User Service remains responsible for credential validation and account operations; Portfolio remains responsible for validating Tyche tokens and authorizing access to its resources.
+
+### Current state
+
+The repository has no Gateway/BFF. The root `pom.xml` includes libraries, a client, User Service, Portfolio Service, and Market Data Service. The new service would be added as an independent module, for example `services/gateway-bff`.
+
+The frontend calls User Service directly through `frontend/src/features/auth/api/authApi.ts`, and `frontend/vite.config.ts` proxies directly to services. The login submit handler in `frontend/src/pages/login/LoginPage.tsx` currently simulates an invalid-credentials error; the frontend has no real login API call or Portfolio API calls yet. Portfolio routes included in the BFF should correspond to planned frontend capabilities, not automatically copy its entire API.
+
+### Existing flows to reuse
+
+- `AuthApi` (`services/user-service/src/main/java/com/tychewealth/controller/AuthApi.java`) defines POST operations for registration, login, refresh, logout, registration/device verification, password recovery/reset, and verification resend.
+- `UserApi` (`services/user-service/src/main/java/com/tychewealth/controller/UserApi.java`) defines profile retrieval/update, password change, and account deletion.
+- `AuthLoginHelper.login()` validates the trusted device, issues tokens, and revokes the user's previously active refresh tokens. Therefore, the current system does not provide independently renewable sessions per device.
+- `AuthServiceImpl.refresh()` rotates the refresh token; the BFF must serialize refresh per session so simultaneous requests do not rotate the same token concurrently.
+- `AuthServiceImpl.logout()` revokes the persisted refresh token through `AuthRefreshTokenHelper.validateRefreshToken()`. It also revokes the access token from the `Authorization` header when supplied, and the access token linked to the refresh token in Redis when that mapping exists. `TokenStateStore.unlinkRefreshToken()` removes the mapping after commit. The BFF must send both tokens on logout.
+- Verification responses return a `trusted_device` cookie through `Set-Cookie`. `TrustedDeviceManager` creates it with `HttpOnly`, `SameSite=Lax`, path `/`, and a long lifetime. The BFF must forward the incoming cookie on login and return the cookie issued by User Service to the browser.
+- `PortfolioApi` (`services/portfolio-service/src/main/java/com/tychewealth/controller/PortfolioApi.java`) defines portfolio listing, retrieval, create/update/delete, and valuation operations.
+- `AssetApi` (`services/portfolio-service/src/main/java/com/tychewealth/controller/AssetApi.java`) defines asset operations, file import, and import-result retrieval.
+- `PortfolioMarketDataApi` (`services/portfolio-service/src/main/java/com/tychewealth/controller/PortfolioMarketDataApi.java`) defines latest and historical price reads.
+- User Service and Portfolio use stateless JWT authentication. Portfolio validates the authenticated principal and resource ownership; the BFF does not replace those decisions.
+
+## Problems and Constraints
+
+- The BFF introduces cookie-based browser sessions, unlike the stateless authentication of the microservices. It must validate sessions on protected routes and apply CSRF protection to mutating operations.
+- Sessions will be stored in memory. Restarting the BFF will close sessions; this is accepted. The initial deployment is one instance and requires no distributed coordination.
+- `AuthLoginHelper.login()` revokes previously active refresh tokens for the user. The BFF cannot offer independently renewable sessions per device without a separate User Service change.
+- `RateLimitInterceptorConfig` (`services/user-service/src/main/java/com/tychewealth/ratelimit/support/RateLimitInterceptorConfig.java`) defaults to `HttpServletRequest.getRemoteAddr()`. With the BFF in front, User Service will see the BFF's IP. It already accepts an explicit `clientKeyResolver`; use it to read the forwarded IP only when the request comes from a trusted BFF.
+- Do not accept client IP from an arbitrary browser-supplied header. The BFF obtains it from the incoming connection and sets/overwrites an internal header when calling User Service. No frontend changes are needed.
+- The local mechanism for restricting who may use that header remains to be determined. Cloudflare/VPS proxy trust will be configured later, for production.
+- Portfolio uses the authenticated `userId` for rate limits on protected routes. Forwarded IP is primarily relevant to User Service's IP-based limits.
+- `libraries/redis-support` provides `RateLimitStore` and `RedisRateLimitStore`, but not session storage. Redis-backed sessions would require Spring Session Redis or another solution and are a future option, not an MVP requirement.
+- Portfolio limits imported files to 3 MiB (`app.asset.import.validation.max-file-size-bytes`). The BFF must preserve that limit and configure operation-appropriate timeouts, especially for imports.
+- No global rate limit will be added to the BFF. Existing per-operation limits stay in the services; WAF and a global IP limit will be considered when production infrastructure is prepared.
+- Existing logout revokes the refresh token and, in the normal flow, its associated access token. `Authorization` is optional; the BFF will always send both tokens. No additional mandatory logout fix was identified.
+- Logout does not revoke or remove the `trusted_device` cookie; it identifies a recognized device and is independent of the authenticated session. The BFF expires only its own session cookie.
+
+## Possible Options
+
+### Option: Combined Spring Boot MVC Gateway/BFF
+
+#### Approach
+
+Create one Spring MVC edge service with allowlisted BFF endpoints, browser sessions, and explicit HTTP clients to User Service and Portfolio.
+
+#### Expected Changes
+
+- Add a service module to the Maven reactor.
+- Add BFF endpoints, session management, and CSRF security.
+- Add HTTP clients with configurable destinations and timeouts.
+- Adapt the frontend and Vite proxy.
+- Forward client IP to User Service through a trusted internal header.
+
+#### Advantages
+
+- Matches the Spring MVC model used by existing services.
+- Keeps frontend routes explicit and auditable.
+- Adds browser sessions without duplicating microservice business logic or authorization.
+
+#### Disadvantages
+
+- Adds a Spring Boot process and explicit session/token lifecycle responsibilities.
+
+### Option: Spring Cloud Gateway with a reactive BFF
+
+#### Approach
+
+Use Spring Cloud Gateway for routing and filters and implement BFF session operations on its reactive stack.
+
+#### Expected Changes
+
+- Gateway dependencies and configuration.
+- BFF endpoints and reactive clients.
+- Tests and security adapted to the reactive model.
+
+#### Advantages
+
+- Provides generic routing and filters ready for configuration.
+
+#### Disadvantages
+
+- Introduces a reactive model different from the MVC used by existing services.
+- There is no current need for dynamic routing to justify the cost, and it does not remove BFF session management.
+
+### Option: Separate generic Gateway and BFF deployments
+
+#### Approach
+
+Deploy a generic Gateway in front of a separate BFF service.
+
+#### Expected Changes
+
+- Two services, routing between them, and an additional network hop per request.
+
+#### Advantages
+
+- Separates generic proxying from frontend-specific logic.
+
+#### Disadvantages
+
+- Adds operational complexity without a currently identified need.
+
+### Option: Redis-backed sessions
+
+#### Approach
+
+Store sessions in Redis to survive restarts and share state across future instances.
+
+#### Expected Changes
+
+- Add Spring Session Redis or another session implementation, with TTL and serialization configuration.
+
+#### Advantages
+
+- Sessions survive restarts and can be shared by future instances.
+
+#### Disadvantages
+
+- Adds configuration and a dependency when users can log in again after a restart. The current `redis-support` library does not implement sessions.
+
+### Option: Global rate limiting in the BFF
+
+#### Approach
+
+Apply a global IP limit in the BFF in addition to the services' existing per-operation limits.
+
+#### Expected Changes
+
+- Additional counters, configuration, and metrics in the BFF.
+- Coordination with service-level rate-limit policies.
+
+#### Advantages
+
+- Can reject general traffic before calling downstream services.
+
+#### Disadvantages
+
+- Duplicates existing policies and can affect users sharing an IP. This protection is deferred to a WAF or edge infrastructure in production.
+
+## Chosen Solution
+
+### Decision
+
+Create one **Spring Boot MVC Gateway/BFF**, with one instance and in-memory sessions. It exposes a static allowlist of planned frontend operations; there will be no generic proxy or dynamic routing.
+
+The BFF authenticates browser sessions and keeps Tyche tokens out of JavaScript. User Service continues validating credentials and account operations; Portfolio continues validating identity and resource authorization. The BFF forwards to User Service the client IP obtained from the incoming connection through an internal header set server-side; the service trusts it only when the request comes from the BFF.
+
+MVC is selected because the current need is a frontend facade with sessions and explicit calls, not dynamic routing. In-memory sessions are selected because restart logout is acceptable and multiple instances are not required. Redis remains an evolution if surviving restarts becomes necessary.
+
+No global rate limiter will be added to the BFF. Per-operation limits remain in the services; global IP protection and Cloudflare/WAF are deferred to production preparation.
+
+### Detailed Design
+
+#### Existing Classes to Modify
+
+**`AuthRateLimitSupport`**
+Path: `services/user-service/src/main/java/com/tychewealth/ratelimit/support/AuthRateLimitSupport.java`
+
+It currently builds authentication interceptors using the default IP resolver. It must wire a safe `clientKeyResolver` that uses the forwarded IP only from a trusted BFF.
+
+**`RateLimitInterceptorConfig`**
+Path: `services/user-service/src/main/java/com/tychewealth/ratelimit/support/RateLimitInterceptorConfig.java`
+
+It already accepts an explicit `clientKeyResolver` in addition to the default resolver based on `getRemoteAddr()`. Reuse this extension point.
+
+**`authApi.ts` and `LoginPage.tsx`**
+Paths: `frontend/src/features/auth/api/authApi.ts`, `frontend/src/pages/login/LoginPage.tsx`
+
+Change them to use the BFF. The currently simulated frontend login will call the new BFF endpoint. Tyche tokens will not be returned to the browser.
+
+**`vite.config.ts`**
+Path: `frontend/vite.config.ts`
+
+The development proxy will stop pointing directly to User Service and Portfolio and direct requests to the BFF.
+
+The `AuthApi`, `UserApi`, `PortfolioApi`, `AssetApi`, and `PortfolioMarketDataApi` contracts will be reused as downstream APIs; no changes to them are planned solely to add the BFF.
+
+#### New Classes to Create
+
+**BFF controllers by area**
+Suggested path: `services/gateway-bff/src/main/java/com/tychewealth/controller/`
+
+Expose only planned frontend routes for authentication, account, and Portfolio. Do not create a catch-all proxy controller.
+
+**BFF session service**
+Suggested path: `services/gateway-bff/src/main/java/com/tychewealth/service/`
+
+Coordinate login, session validation, refresh, expiration, and logout. Store the identity and required Tyche tokens in memory. No interchangeable storage layer or distributed coordination is needed for one instance.
+
+**HTTP service clients**
+Suggested path: `services/gateway-bff/src/main/java/com/tychewealth/client/`
+
+Concrete `RestClient` clients call User Service and Portfolio, attach bearer tokens as appropriate, and apply configured timeouts. Avoid interfaces with one implementation unless a real structural need appears.
+
+**Client IP resolution and forwarding**
+
+The BFF obtains the client IP from the incoming connection and sets the internal header when calling User Service. User Service's rate-limit resolver uses that header only from a trusted BFF.
+
+#### Component Interaction and Flow
+
+1. The frontend calls the BFF; it does not receive Tyche tokens.
+2. At login, the BFF calls `AuthApi.login`; User Service validates credentials and device trust.
+3. The BFF stores the returned tokens in its in-memory session and returns an opaque session cookie and public user information.
+4. Each protected route validates the session. Mutating operations require CSRF protection.
+5. The BFF calls User Service or Portfolio with the bearer token. If access-token refresh is needed, it serializes refresh per session and updates the session before releasing concurrent requests.
+6. Services continue token validation, and Portfolio retains ownership checks.
+7. For IP-limited User Service routes, the BFF sets client IP in an internal header; User Service uses it only from a trusted sender.
+8. The BFF forwards `trusted_device` during login and returns verification `Set-Cookie` responses to the browser.
+9. At logout, the BFF sends both refresh and access tokens, invalidates the local session, and expires only its own session cookie, even if User Service is unavailable. It does not remove or expire `trusted_device`, which identifies a recognized device.
+
+#### Implementation Outline
+
+Open implementation decisions will be resolved in the story listed below, before writing the corresponding code. The spike intentionally does not choose among the marked alternatives in advance.
+
+1. **BFF-01 — Bootstrap and downstream contracts:** add the Maven module, local destinations, HTTP clients, static allowlist, and per-operation timeouts. Refine which User Service and Portfolio operations belong to each frontend flow.
+2. **BFF-02 — Client IP and User Service rate limits:** obtain the IP at the BFF and forward it in an internal header; configure the existing resolver and test that browser-supplied headers are not trusted. Decide how the trusted BFF is identified in local development.
+3. **BFF-03 — Browser session and security:** choose Spring Security with `HttpSession` or a concrete alternative; define the session cookie, session-fixation protection, CSRF strategy, absolute/idle expiration, and in-memory session limits. Resolve these before implementing login.
+4. **BFF-04 — Authentication lifecycle:** implement login, per-session serialized refresh, logout, and `trusted_device` propagation. Confirm what happens to a backend refresh token when an in-memory session expires or is lost.
+5. **BFF-05 — Safe service integration:** define downstream error translation and timeout/failure behavior without exposing internal details; add a correlation ID and propagate it to User Service and Portfolio without logging credentials or tokens.
+6. **BFF-06 — User Service account flows:** implement registration, verification, verification resend, password recovery/reset, and the planned profile/account operations.
+7. **BFF-07 — Portfolio reads:** refine and expose the planned reads, such as portfolios, valuation, and market data.
+8. **BFF-08 — Portfolio writes and imports:** refine and expose portfolio/asset creation and updates, file import, and import-result retrieval, preserving payload limits and appropriate timeouts.
+9. **BFF-09 — Frontend integration by flow:** switch each flow to the BFF and test it end to end; never return Tyche tokens to JavaScript.
+10. **Production, outside MVP:** configure the VPS, Cloudflare/WAF, TLS, origin firewall, and actual proxy chain when preparing deployment.
+
+## Open Questions
+
+The following questions are intentionally left open for resolution in the indicated stories:
+
+- **BFF-01 / BFF-06 / BFF-07 / BFF-08 — Initial allowlist:** which exact operations each frontend flow/screen needs. Refine this per story rather than copying APIs the UI will not use.
+- **BFF-02 — Trusted client IP source:** how to restrict/identify the BFF sender in the local environment. The policy must not trust browser-controlled headers.
+- **BFF-03 — Session technology:** whether to use Spring Security with `HttpSession` or an alternative. In-memory storage and one instance are decided; the concrete session mechanism is not.
+- **BFF-03 — Cookie and session fixation:** exact session-cookie attributes and session-ID rotation behavior at login.
+- **BFF-03 — CSRF:** mechanism and frontend-to-BFF contract for sending the CSRF token.
+- **BFF-03 — Lifetime and memory:** absolute/idle TTL and whether a per-user session limit is sufficient or an explicit global cap is needed.
+- **BFF-04 — Session end and backend refresh token:** what to do with a refresh token that remains active after the BFF session expires or is lost during restart. It may remain active until its TTL (24 hours by default) or a subsequent login.
+- **BFF-05 — Error contract and correlation:** public status/body for downstream failures and correlation-ID format. Internal bodies and stack traces must not be exposed.
+
+VPS, Cloudflare/WAF, and trust in external proxies are explicitly deferred until production and do not block local BFF development.
