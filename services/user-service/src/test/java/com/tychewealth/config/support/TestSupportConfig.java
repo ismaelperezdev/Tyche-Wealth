@@ -21,7 +21,6 @@ import com.tychewealth.mapper.user.TrustedDeviceMapperImpl;
 import com.tychewealth.mapper.user.UserMapperImpl;
 import com.tychewealth.monitoring.AuthMetrics;
 import com.tychewealth.monitoring.UserMetrics;
-import com.tychewealth.ratelimit.support.AuthRateLimitSupport;
 import com.tychewealth.repository.RefreshTokenRepository;
 import com.tychewealth.repository.TrustedDeviceRepository;
 import com.tychewealth.repository.UserRepository;
@@ -98,7 +97,6 @@ import org.springframework.data.redis.core.StringRedisTemplate;
   AccessTokenSupport.class,
   OneTimeTokenGuard.class,
   TokenStateSupport.class,
-  AuthRateLimitSupport.class
 })
 @EnableJpaRepositories(
     basePackageClasses = {

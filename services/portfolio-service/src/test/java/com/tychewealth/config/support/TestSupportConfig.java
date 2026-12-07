@@ -19,7 +19,7 @@ import com.tychewealth.repository.PortfolioRepository;
 import com.tychewealth.service.token.TokenValidator;
 import com.tychewealth.service.token.support.AccessTokenSupport;
 import com.tychewealth.service.token.support.TokenStateSupport;
-import com.tychewealth.testhelper.InMemoryRateLimitStore;
+import com.tychewealth.testhelper.InMemoryRateLimitStoreTest;
 import com.tychewealth.testhelper.TestRedisSupport;
 import java.time.Clock;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
@@ -63,7 +63,7 @@ public class TestSupportConfig {
 
   @Bean
   public RateLimitStore rateLimitStore() {
-    return new InMemoryRateLimitStore(Clock.systemUTC());
+    return new InMemoryRateLimitStoreTest(Clock.systemUTC());
   }
 
   public static void applyCommonProperties(ConfigurableApplicationContext applicationContext) {

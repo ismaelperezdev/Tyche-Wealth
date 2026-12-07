@@ -28,7 +28,6 @@ import com.tychewealth.dto.portfolio.PortfolioResponseDto;
 import com.tychewealth.dto.portfolio.PortfolioValuationResponseDto;
 import com.tychewealth.dto.portfolio.request.PortfolioCreateRequestDto;
 import com.tychewealth.dto.portfolio.request.PortfolioUpdateRequestDto;
-import com.tychewealth.ratelimit.RateLimitKey;
 import com.tychewealth.ratelimit.RateLimited;
 import com.tychewealth.service.PortfolioService;
 import jakarta.validation.Valid;
@@ -59,7 +58,7 @@ public class PortfolioApiController implements PortfolioApi {
   private final PortfolioService portfolioService;
 
   @Override
-  @RateLimited(RateLimitKey.PORTFOLIO_LIST)
+  @RateLimited("PORTFOLIO_LIST")
   public ResponseEntity<List<PortfolioResponseDto>> listPortfolios(
       @AuthenticationPrincipal Long userId,
       @RequestParam(name = PAGE_PARAM, defaultValue = DEFAULT_PAGE) int page,
@@ -80,7 +79,7 @@ public class PortfolioApiController implements PortfolioApi {
   }
 
   @Override
-  @RateLimited(RateLimitKey.PORTFOLIO_RETRIEVE)
+  @RateLimited("PORTFOLIO_RETRIEVE")
   public ResponseEntity<PortfolioResponseDto> retrieve(
       @AuthenticationPrincipal Long userId, Long portfolioId) {
     log.info(
@@ -94,7 +93,7 @@ public class PortfolioApiController implements PortfolioApi {
   }
 
   @Override
-  @RateLimited(RateLimitKey.PORTFOLIO_RETRIEVE)
+  @RateLimited("PORTFOLIO_RETRIEVE")
   public ResponseEntity<PortfolioValuationResponseDto> valuation(
       @AuthenticationPrincipal Long userId, Long portfolioId, Instant from, Instant to) {
     PortfolioValuationResponseDto response =
@@ -103,7 +102,7 @@ public class PortfolioApiController implements PortfolioApi {
   }
 
   @Override
-  @RateLimited(RateLimitKey.PORTFOLIO_CREATE)
+  @RateLimited("PORTFOLIO_CREATE")
   public ResponseEntity<PortfolioResponseDto> create(
       @AuthenticationPrincipal Long userId,
       @Valid @RequestBody PortfolioCreateRequestDto createRequest) {
@@ -116,7 +115,7 @@ public class PortfolioApiController implements PortfolioApi {
   }
 
   @Override
-  @RateLimited(RateLimitKey.PORTFOLIO_UPDATE)
+  @RateLimited("PORTFOLIO_UPDATE")
   public ResponseEntity<PortfolioResponseDto> update(
       @AuthenticationPrincipal Long userId,
       Long portfolioId,
@@ -131,7 +130,7 @@ public class PortfolioApiController implements PortfolioApi {
   }
 
   @Override
-  @RateLimited(RateLimitKey.PORTFOLIO_DELETE)
+  @RateLimited("PORTFOLIO_DELETE")
   public ResponseEntity<Void> delete(@AuthenticationPrincipal Long userId, Long portfolioId) {
     log.info(REQUEST_START + PORTFOLIO_ID + USER_ID, PORTFOLIO, DELETE_ACTION, portfolioId, userId);
 

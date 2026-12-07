@@ -21,6 +21,7 @@ import com.tychewealth.dto.auth.request.ResendVerificationEmailRequestDto;
 import com.tychewealth.dto.auth.request.ResetPasswordRequestDto;
 import com.tychewealth.dto.auth.request.VerificationTokenRequestDto;
 import com.tychewealth.dto.user.UserResponseDto;
+import com.tychewealth.ratelimit.RateLimited;
 import com.tychewealth.service.AuthLoginResult;
 import com.tychewealth.service.AuthService;
 import jakarta.validation.Valid;
@@ -48,6 +49,7 @@ public class AuthApiController implements AuthApi {
   private final AuthService authService;
 
   @Override
+  @RateLimited("AUTH_VERIFY_REGISTRATION")
   public ResponseEntity<Void> verifyRegistration(
       @Valid @RequestBody VerificationTokenRequestDto requestDto) {
     log.info(REQUEST_START, AUTH, VERIFY_REGISTRATION_ACTION);
@@ -61,6 +63,7 @@ public class AuthApiController implements AuthApi {
   }
 
   @Override
+  @RateLimited("AUTH_VERIFY_LOGIN_DEVICE")
   public ResponseEntity<Void> verifyLoginDevice(
       @Valid @RequestBody VerificationTokenRequestDto requestDto) {
     log.info(REQUEST_START, AUTH, VERIFY_LOGIN_DEVICE_ACTION);
@@ -74,6 +77,7 @@ public class AuthApiController implements AuthApi {
   }
 
   @Override
+  @RateLimited("AUTH_FORGOT_PASSWORD")
   public ResponseEntity<Void> forgotPassword(ForgotPasswordRequestDto requestDto) {
     log.info(REQUEST_START, AUTH, FORGOT_PASSWORD_ACTION);
 
@@ -85,6 +89,7 @@ public class AuthApiController implements AuthApi {
   }
 
   @Override
+  @RateLimited("AUTH_RESET_PASSWORD")
   public ResponseEntity<Void> resetPassword(ResetPasswordRequestDto requestDto) {
     log.info(REQUEST_START, AUTH, RESET_PASSWORD_ACTION);
     authService.resetPassword(requestDto);
@@ -95,6 +100,7 @@ public class AuthApiController implements AuthApi {
   }
 
   @Override
+  @RateLimited("AUTH_REGISTER")
   public ResponseEntity<UserResponseDto> register(@Valid @RequestBody RegisterRequestDto register) {
     log.info(
         REQUEST_START + REGISTER_REQUEST_FIELDS,
@@ -108,6 +114,7 @@ public class AuthApiController implements AuthApi {
   }
 
   @Override
+  @RateLimited("AUTH_LOGIN")
   public ResponseEntity<LoginResponseDto> login(@Valid @RequestBody LoginRequestDto login) {
     log.info(REQUEST_START + LOGIN_REQUEST_FIELDS, AUTH, LOGIN_ACTION, mask(login.getEmail()));
 
@@ -120,6 +127,7 @@ public class AuthApiController implements AuthApi {
   }
 
   @Override
+  @RateLimited("AUTH_RESEND_VERIFICATION")
   public ResponseEntity<Void> resendVerificationEmail(
       @Valid @RequestBody ResendVerificationEmailRequestDto resendVerificationEmailRequestDto) {
     log.info(
@@ -136,6 +144,7 @@ public class AuthApiController implements AuthApi {
   }
 
   @Override
+  @RateLimited("AUTH_REFRESH")
   public ResponseEntity<RefreshTokenResponseDto> refresh(
       @Valid @RequestBody RefreshTokenRequestDto refreshTokenRequestDto) {
     log.info(REQUEST_START, AUTH, REFRESH_TOKEN_ACTION);
@@ -145,6 +154,7 @@ public class AuthApiController implements AuthApi {
   }
 
   @Override
+  @RateLimited("AUTH_LOGOUT")
   public ResponseEntity<Void> logout(
       @RequestHeader(value = AUTHORIZATION_HEADER, required = false) String authorizationHeader,
       @Valid @RequestBody RefreshTokenRequestDto refreshTokenRequestDto) {

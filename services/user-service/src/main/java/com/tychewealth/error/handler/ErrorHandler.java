@@ -1,7 +1,12 @@
 package com.tychewealth.error.handler;
 
 import static com.tychewealth.constants.ApiConstants.USER_BASE_URL;
+import static com.tychewealth.constants.LogConstants.AUTH;
 import static com.tychewealth.constants.LogConstants.ERROR_HANDLER_ACTION;
+import static com.tychewealth.constants.LogConstants.RATE_LIMIT_ACTION;
+import static com.tychewealth.constants.LogConstants.RATE_LIMIT_STORE_UNAVAILABLE_CONTEXT;
+import static com.tychewealth.constants.LogConstants.RATE_LIMIT_STORE_UNAVAILABLE_MESSAGE;
+import static com.tychewealth.constants.LogConstants.REQUEST_CONFLICT;
 import static com.tychewealth.constants.LogConstants.REQUEST_CONFLICT_WITH_URI;
 import static com.tychewealth.constants.LogConstants.SYSTEM;
 import static com.tychewealth.constants.LogConstants.UNHANDLED_EXCEPTION_MESSAGE;
@@ -13,6 +18,8 @@ import com.tychewealth.error.exception.AuthException;
 import com.tychewealth.error.exception.EmailException;
 import com.tychewealth.error.exception.UserException;
 import com.tychewealth.monitoring.UserMetrics;
+import com.tychewealth.ratelimit.RateLimitErrorHandler;
+import com.tychewealth.ratelimit.support.AuthRateLimitKey;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import java.util.stream.Collectors;
@@ -40,9 +47,36 @@ import org.springframework.web.server.ResponseStatusException;
 @Slf4j
 @RestControllerAdvice
 @AllArgsConstructor
-public class ErrorHandler {
+public class ErrorHandler implements RateLimitErrorHandler {
 
   private final UserMetrics userMetrics;
+
+  @Override
+  public RuntimeException rateLimited(HttpServletRequest request) {
+    return new ResponseStatusException(
+        HttpStatus.TOO_MANY_REQUESTS, ErrorDefinition.RATE_LIMITED.getDescription());
+  }
+
+  @Override
+  public RuntimeException storeUnavailable(
+      HttpServletRequest request, String namespace, String clientKey, RuntimeException cause) {
+    if (AuthRateLimitKey.AUTH_REFRESH.namespace().equals(namespace)) {
+      return cause;
+    }
+
+    log.error(
+        REQUEST_CONFLICT + RATE_LIMIT_STORE_UNAVAILABLE_CONTEXT,
+        AUTH,
+        RATE_LIMIT_ACTION,
+        RATE_LIMIT_STORE_UNAVAILABLE_MESSAGE,
+        request.getRequestURI(),
+        namespace,
+        clientKey,
+        cause);
+    return new ResponseStatusException(
+        HttpStatus.SERVICE_UNAVAILABLE,
+        ErrorDefinition.RATE_LIMIT_BACKEND_UNAVAILABLE.getDescription());
+  }
 
   @ExceptionHandler(AuthException.class)
   public ResponseEntity<ErrorResponse> handleAuthException(
@@ -91,7 +125,7 @@ public class ErrorHandler {
   @ExceptionHandler(ResponseStatusException.class)
   public ResponseEntity<ErrorResponse> handleResponseStatusException(ResponseStatusException ex) {
     HttpStatus status = HttpStatus.valueOf(ex.getStatusCode().value());
-    ErrorDefinition definition = mapByStatus(status);
+    ErrorDefinition definition = mapResponseStatusException(ex, status);
     String description = ex.getReason() == null ? definition.getDescription() : ex.getReason();
     return build(definition, status, description);
   }
@@ -156,6 +190,15 @@ public class ErrorHandler {
       case TOO_MANY_REQUESTS -> ErrorDefinition.RATE_LIMITED;
       default -> ErrorDefinition.GENERIC_INTERNAL_ERROR;
     };
+  }
+
+  private ErrorDefinition mapResponseStatusException(
+      ResponseStatusException ex, HttpStatus status) {
+    if (status == HttpStatus.SERVICE_UNAVAILABLE
+        && ErrorDefinition.RATE_LIMIT_BACKEND_UNAVAILABLE.getDescription().equals(ex.getReason())) {
+      return ErrorDefinition.RATE_LIMIT_BACKEND_UNAVAILABLE;
+    }
+    return mapByStatus(status);
   }
 
   private String toFieldMessage(FieldError error) {

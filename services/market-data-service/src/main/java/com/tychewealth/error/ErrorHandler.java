@@ -78,6 +78,8 @@ public class ErrorHandler {
       case FORBIDDEN -> GENERIC_FORBIDDEN;
       case NOT_FOUND -> GENERIC_NOT_FOUND;
       case CONFLICT -> GENERIC_CONFLICT;
+      case TOO_MANY_REQUESTS -> RATE_LIMIT_EXCEEDED;
+      case SERVICE_UNAVAILABLE -> RATE_LIMIT_BACKEND_UNAVAILABLE;
       default -> GENERIC_INTERNAL_ERROR;
     };
   }

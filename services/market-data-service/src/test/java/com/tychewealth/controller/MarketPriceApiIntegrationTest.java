@@ -19,6 +19,7 @@ import com.tychewealth.entity.MarketPriceCheckpointEntity;
 import com.tychewealth.entity.MarketSymbolEntity;
 import com.tychewealth.error.ErrorDefinition;
 import com.tychewealth.model.MarketQuote;
+import com.tychewealth.ratelimit.RateLimitStore;
 import com.tychewealth.repository.MarketPriceCheckpointRepository;
 import com.tychewealth.repository.MarketSymbolRepository;
 import com.tychewealth.store.MarketQuoteStore;
@@ -64,6 +65,8 @@ class MarketPriceApiIntegrationTest {
   @Autowired private MockMvc mockMvc;
 
   @MockitoBean private MarketQuoteStore marketQuoteStore;
+
+  @MockitoBean private RateLimitStore rateLimitStore;
 
   @Autowired private MarketPriceCheckpointRepository checkpointRepository;
 
