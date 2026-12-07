@@ -1,6 +1,5 @@
 package com.tychewealth.service;
 
-import com.tychewealth.dto.auth.LoginResponseDto;
 import com.tychewealth.dto.auth.RefreshTokenResponseDto;
 import com.tychewealth.dto.auth.request.ForgotPasswordRequestDto;
 import com.tychewealth.dto.auth.request.LoginRequestDto;
@@ -32,7 +31,7 @@ public interface AuthService {
 
   void resendVerificationEmail(ResendVerificationEmailRequestDto resendVerificationEmailRequestDto);
 
-  LoginResponseDto login(LoginRequestDto login);
+  AuthLoginResult login(LoginRequestDto login);
 
   RefreshTokenResponseDto refresh(RefreshTokenRequestDto refreshTokenRequestDto);
 

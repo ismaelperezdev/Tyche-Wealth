@@ -43,6 +43,7 @@ import com.tychewealth.enums.AuthMetricEnum;
 import com.tychewealth.error.exception.AuthException;
 import com.tychewealth.error.handler.ErrorDefinition;
 import com.tychewealth.monitoring.AuthMetrics;
+import com.tychewealth.service.AuthLoginResult;
 import com.tychewealth.service.email.VerificationEmailWorkflow;
 import com.tychewealth.service.helper.auth.AuthForgotPasswordHelper;
 import com.tychewealth.service.helper.auth.AuthLoginHelper;
@@ -220,11 +221,12 @@ class AuthServiceImplTest {
             TOKEN_TYPE_BEARER, TEST_ACCESS_TOKEN, TEST_REFRESH_TOKEN_EXISTING, 900L, null);
 
     when(authValidationHelper.validateLoginRequest(requestDto)).thenReturn(user);
-    when(authLoginHelper.login(user)).thenReturn(loginResponse);
+    AuthLoginResult loginResult = new AuthLoginResult(loginResponse, Optional.empty());
+    when(authLoginHelper.login(user)).thenReturn(loginResult);
 
-    LoginResponseDto result = authService.login(requestDto);
+    AuthLoginResult result = authService.login(requestDto);
 
-    assertSame(loginResponse, result);
+    assertSame(loginResult, result);
   }
 
   @Test

@@ -21,6 +21,7 @@ import com.tychewealth.dto.auth.request.ResendVerificationEmailRequestDto;
 import com.tychewealth.dto.auth.request.ResetPasswordRequestDto;
 import com.tychewealth.dto.auth.request.VerificationTokenRequestDto;
 import com.tychewealth.dto.user.UserResponseDto;
+import com.tychewealth.service.AuthLoginResult;
 import com.tychewealth.service.AuthService;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
@@ -110,8 +111,12 @@ public class AuthApiController implements AuthApi {
   public ResponseEntity<LoginResponseDto> login(@Valid @RequestBody LoginRequestDto login) {
     log.info(REQUEST_START + LOGIN_REQUEST_FIELDS, AUTH, LOGIN_ACTION, mask(login.getEmail()));
 
-    LoginResponseDto response = authService.login(login);
-    return withNoStoreHeaders(status(HttpStatus.OK)).body(response);
+    AuthLoginResult loginResult = authService.login(login);
+    ResponseEntity.BodyBuilder response = withNoStoreHeaders(status(HttpStatus.OK));
+    loginResult
+        .trustedDeviceCookie()
+        .ifPresent(cookie -> response.header(SET_COOKIE, cookie.toString()));
+    return response.body(loginResult.response());
   }
 
   @Override
