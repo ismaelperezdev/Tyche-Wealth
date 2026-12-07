@@ -30,6 +30,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -54,6 +55,7 @@ import org.springframework.test.web.servlet.MockMvc;
       "app.rate-limit.sampled-history-max-requests=1",
       "app.rate-limit.exchange-rates-max-requests=1"
     })
+@ActiveProfiles("test")
 @AutoConfigureMockMvc
 class MarketDataRateLimitIntegrationTest {
 

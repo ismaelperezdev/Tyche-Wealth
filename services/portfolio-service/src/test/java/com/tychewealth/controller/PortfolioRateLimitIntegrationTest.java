@@ -46,7 +46,7 @@ class PortfolioRateLimitIntegrationTest {
     HandlerInterceptor interceptor =
         ((MappedInterceptor) registry.registeredInterceptors().getFirst()).getInterceptor();
     SecurityContextHolder.getContext()
-        .setAuthentication(new UsernamePasswordAuthenticationToken(TEST_USER_ID, null));
+        .setAuthentication(new UsernamePasswordAuthenticationToken(TEST_USER_ID, null, List.of()));
     MockHttpServletResponse response = new MockHttpServletResponse();
 
     assertDoesNotThrow(() -> interceptor.preHandle(request, response, handlerMethod));
