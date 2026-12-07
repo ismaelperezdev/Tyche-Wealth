@@ -37,7 +37,8 @@ public class TokenValidator {
   public Long validateAndExtractUserId(String authorizationHeader) {
     String token = extractBearerToken(authorizationHeader);
     AccessTokenCodec.ParsedAccessToken parsedToken = accessTokenCodec.parseAccessToken(token);
-    if (tokenStateStore.isAccessTokenRevoked(parsedToken.tokenId())) {
+    if (tokenStateStore.isAccessTokenRevoked(parsedToken.tokenId())
+        || !tokenStateStore.isActiveAccessToken(parsedToken.userId(), parsedToken.tokenId())) {
       log.warn(REQUEST_CONFLICT, AUTH, ACCESS_TOKEN_ACTION, INVALID_ACCESS_TOKEN_MESSAGE);
       throw new AuthException(ErrorDefinition.UNAUTHORIZED, null, HttpStatus.UNAUTHORIZED);
     }

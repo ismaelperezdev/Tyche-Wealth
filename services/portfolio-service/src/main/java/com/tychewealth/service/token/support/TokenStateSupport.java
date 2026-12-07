@@ -25,6 +25,7 @@ public class TokenStateSupport {
 
   private static final String ACCESS_TOKEN_REVOCATION_KEY_PREFIX =
       "auth:access-token:blacklist:jti:";
+  private static final String ACTIVE_ACCESS_TOKEN_KEY_PREFIX = "auth:access-token:active:user:";
 
   public boolean isAccessTokenRevoked(RedisTemplate<String, String> redisTemplate, String tokenId) {
     try {
@@ -38,6 +39,24 @@ public class TokenStateSupport {
           tokenId,
           ex);
       return true;
+    }
+  }
+
+  public boolean isActiveAccessToken(
+      RedisTemplate<String, String> redisTemplate, Long userId, String tokenId) {
+    try {
+      String activeTokenId =
+          redisTemplate.opsForValue().get(ACTIVE_ACCESS_TOKEN_KEY_PREFIX + userId);
+      return tokenId.equals(activeTokenId);
+    } catch (RuntimeException ex) {
+      log.error(
+          REQUEST_CONFLICT + " userId={}",
+          AUTH,
+          ACCESS_TOKEN_ACTION,
+          REDIS_UNAVAILABLE_MESSAGE,
+          userId,
+          ex);
+      return false;
     }
   }
 

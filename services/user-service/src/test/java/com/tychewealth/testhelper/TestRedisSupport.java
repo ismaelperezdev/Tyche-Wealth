@@ -46,11 +46,10 @@ public final class TestRedisSupport {
             invocation -> {
               @SuppressWarnings(UNCHECKED)
               List<String> keys = invocation.getArgument(1);
+              String firstArgument = invocation.getArgument(2);
+              long ttlMillis = Long.parseLong(invocation.getArgument(3));
               return state.compareAndConsume(
-                  keys.get(0),
-                  keys.get(1),
-                  invocation.getArgument(2),
-                  Duration.ofMillis(Long.parseLong(invocation.getArgument(3))));
+                  keys.get(0), keys.get(1), firstArgument, Duration.ofMillis(ttlMillis));
             });
 
     return redisTemplate;

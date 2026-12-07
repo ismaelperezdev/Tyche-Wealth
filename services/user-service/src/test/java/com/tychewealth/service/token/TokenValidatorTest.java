@@ -43,6 +43,7 @@ class TokenValidatorTest {
     when(accessTokenCodec.parseAccessToken(TEST_ACCESS_TOKEN))
         .thenReturn(new AccessTokenCodec.ParsedAccessToken(TEST_USER_ID, TEST_ACCESS_TOKEN_JTI));
     when(tokenStateStore.isAccessTokenRevoked(TEST_ACCESS_TOKEN_JTI)).thenReturn(false);
+    when(tokenStateStore.isActiveAccessToken(TEST_USER_ID, TEST_ACCESS_TOKEN_JTI)).thenReturn(true);
 
     Long userId = tokenValidator.validateAndExtractUserId(TEST_BEARER_ACCESS_TOKEN);
 
@@ -56,6 +57,21 @@ class TokenValidatorTest {
     when(accessTokenCodec.parseAccessToken(TEST_ACCESS_TOKEN))
         .thenReturn(new AccessTokenCodec.ParsedAccessToken(TEST_USER_ID, TEST_ACCESS_TOKEN_JTI));
     when(tokenStateStore.isAccessTokenRevoked(TEST_ACCESS_TOKEN_JTI)).thenReturn(true);
+
+    assertThrows(
+        AuthException.class,
+        () -> tokenValidator.validateAndExtractUserId(TEST_BEARER_ACCESS_TOKEN));
+  }
+
+  @Test
+  void validateAndExtractUserIdRejectsTokenThatIsNoLongerActive() {
+    when(tokenStateStore.extractBearerToken(TEST_BEARER_ACCESS_TOKEN))
+        .thenReturn(TEST_ACCESS_TOKEN);
+    when(accessTokenCodec.parseAccessToken(TEST_ACCESS_TOKEN))
+        .thenReturn(new AccessTokenCodec.ParsedAccessToken(TEST_USER_ID, TEST_ACCESS_TOKEN_JTI));
+    when(tokenStateStore.isAccessTokenRevoked(TEST_ACCESS_TOKEN_JTI)).thenReturn(false);
+    when(tokenStateStore.isActiveAccessToken(TEST_USER_ID, TEST_ACCESS_TOKEN_JTI))
+        .thenReturn(false);
 
     assertThrows(
         AuthException.class,

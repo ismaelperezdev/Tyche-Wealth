@@ -43,6 +43,7 @@ import com.tychewealth.ratelimit.RateLimitStore;
 import com.tychewealth.service.AuthLoginResult;
 import com.tychewealth.service.email.AuthEmailFactory;
 import com.tychewealth.service.token.AccessTokenCodec;
+import com.tychewealth.service.token.TokenStateStore;
 import com.tychewealth.service.trusteddevice.TrustedDeviceManager;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.Optional;
@@ -58,6 +59,7 @@ import org.springframework.http.ResponseCookie;
 class AuthLoginHelperTest {
 
   @Mock private AccessTokenCodec accessTokenCodec;
+  @Mock private TokenStateStore tokenStateStore;
   @Mock private AuthRefreshTokenHelper refreshTokenHelper;
   @Mock private TrustedDeviceManager trustedDeviceManager;
   @Mock private AuthEmailFactory authEmailFactory;
@@ -74,6 +76,7 @@ class AuthLoginHelperTest {
     authLoginHelper =
         new AuthLoginHelper(
             accessTokenCodec,
+            tokenStateStore,
             refreshTokenHelper,
             trustedDeviceManager,
             authEmailFactory,
@@ -104,6 +107,8 @@ class AuthLoginHelperTest {
         .thenReturn(Optional.of(trustedDeviceCookie));
     when(userMapper.toDto(user)).thenReturn(responseDto);
     when(accessTokenCodec.generateToken(user, AccessTokenType.ACCESS)).thenReturn(accessToken);
+    when(accessTokenCodec.extractExpiration(TEST_ACCESS_TOKEN))
+        .thenReturn(java.time.Instant.now().plusSeconds(TEST_ACCESS_TOKEN_TTL_SECONDS));
     when(refreshTokenHelper.saveToken(user, TEST_ACCESS_TOKEN_JTI, LOGIN_ACTION))
         .thenReturn(refreshToken);
 
@@ -120,6 +125,11 @@ class AuthLoginHelperTest {
 
     verify(refreshTokenHelper).revokeActiveTokensByUserId(TEST_USER_ID);
     verify(refreshTokenHelper).saveToken(user, TEST_ACCESS_TOKEN_JTI, LOGIN_ACTION);
+    verify(tokenStateStore)
+        .setActiveAccessToken(
+            org.mockito.ArgumentMatchers.eq(TEST_USER_ID),
+            org.mockito.ArgumentMatchers.eq(TEST_ACCESS_TOKEN_JTI),
+            org.mockito.ArgumentMatchers.any(java.time.Instant.class));
     verifyNoInteractions(authEmailFactory, emailSender, rateLimitStore);
   }
 

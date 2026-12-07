@@ -12,6 +12,7 @@ import com.tychewealth.error.exception.AuthException;
 import com.tychewealth.error.handler.ErrorDefinition;
 import com.tychewealth.repository.UserRepository;
 import com.tychewealth.service.token.AccessTokenCodec;
+import com.tychewealth.service.token.TokenStateStore;
 import com.tychewealth.service.token.support.OneTimeTokenGuard;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,6 +31,7 @@ public class AuthResetPasswordHelper {
   private final UserRepository userRepository;
   private final PasswordEncoder passwordEncoder;
   private final AuthRefreshTokenHelper authRefreshTokenHelper;
+  private final TokenStateStore tokenStateStore;
 
   public void resetPassword(ResetPasswordRequestDto requestDto) {
     var parsedToken =
@@ -48,6 +50,7 @@ public class AuthResetPasswordHelper {
     user.setPassword(passwordEncoder.encode(requestDto.getNewPassword()));
     userRepository.save(user);
     authRefreshTokenHelper.revokeActiveTokensByUserId(user.getId());
+    tokenStateStore.invalidateActiveAccessToken(user.getId());
 
     log.info(REQUEST_SUCCESS + USER_ID, AUTH, RESET_PASSWORD_ACTION, user.getId());
   }

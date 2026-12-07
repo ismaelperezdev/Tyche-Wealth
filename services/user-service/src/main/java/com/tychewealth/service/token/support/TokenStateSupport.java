@@ -30,11 +30,16 @@ public class TokenStateSupport {
 
   private static final String ACCESS_TOKEN_REVOCATION_KEY_PREFIX =
       "auth:access-token:blacklist:jti:";
+  private static final String ACTIVE_ACCESS_TOKEN_KEY_PREFIX = "auth:access-token:active:user:";
   private static final String REFRESH_TOKEN_ACCESS_TOKEN_LINK_KEY_PREFIX =
       "auth:refresh-token:access-token-jti:";
 
   public String buildAccessTokenRevocationKey(String tokenId) {
     return ACCESS_TOKEN_REVOCATION_KEY_PREFIX + tokenId;
+  }
+
+  public String buildActiveAccessTokenKey(Long userId) {
+    return ACTIVE_ACCESS_TOKEN_KEY_PREFIX + userId;
   }
 
   public String buildRefreshTokenAccessTokenLinkKey(String refreshToken) {
@@ -61,6 +66,27 @@ public class TokenStateSupport {
           tokenId,
           ex);
       return true;
+    }
+  }
+
+  public boolean isActiveAccessToken(
+      RedisTemplate<String, String> redisTemplate,
+      AuthMetrics authMetrics,
+      Long userId,
+      String tokenId) {
+    try {
+      String activeTokenId = redisTemplate.opsForValue().get(buildActiveAccessTokenKey(userId));
+      return tokenId.equals(activeTokenId);
+    } catch (RuntimeException ex) {
+      authMetrics.incrementMetric(AuthMetricEnum.TOKEN_STATE_UNAVAILABLE);
+      log.error(
+          REQUEST_CONFLICT + " userId={}",
+          AUTH,
+          ACCESS_TOKEN_ACTION,
+          "redis unavailable while checking active access token; failing closed",
+          userId,
+          ex);
+      return false;
     }
   }
 

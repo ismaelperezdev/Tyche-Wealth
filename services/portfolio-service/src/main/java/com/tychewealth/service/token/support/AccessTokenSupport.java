@@ -67,6 +67,23 @@ public class AccessTokenSupport {
     return tokenId;
   }
 
+  public ParsedAccessToken parseAccessToken(String token) {
+    Claims claims = parseValidatedClaims(token);
+    String purpose = claims.get("purpose", String.class);
+    String tokenId = claims.getId();
+    if (StringUtils.hasText(purpose) || !StringUtils.hasText(tokenId)) {
+      throw unauthorizedException();
+    }
+
+    try {
+      return new ParsedAccessToken(Long.valueOf(claims.getSubject()), tokenId);
+    } catch (IllegalArgumentException ex) {
+      throw unauthorizedException();
+    }
+  }
+
+  public record ParsedAccessToken(Long userId, String tokenId) {}
+
   private AuthException unauthorizedException() {
     log.warn(REQUEST_CONFLICT, AUTH, ACCESS_TOKEN_ACTION, INVALID_ACCESS_TOKEN_MESSAGE);
     return Utils.unauthorized();

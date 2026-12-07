@@ -31,12 +31,14 @@ public class TokenValidator {
 
   public Long validateAndExtractUserId(String authorizationHeader) {
     String token = tokenStateSupport.extractBearerToken(authorizationHeader);
-    String tokenId = accessTokenSupport.extractTokenId(token);
-    if (tokenStateSupport.isAccessTokenRevoked(redisTemplate, tokenId)) {
+    AccessTokenSupport.ParsedAccessToken parsedToken = accessTokenSupport.parseAccessToken(token);
+    if (tokenStateSupport.isAccessTokenRevoked(redisTemplate, parsedToken.tokenId())
+        || !tokenStateSupport.isActiveAccessToken(
+            redisTemplate, parsedToken.userId(), parsedToken.tokenId())) {
       log.warn(REQUEST_CONFLICT, AUTH, ACCESS_TOKEN_ACTION, INVALID_ACCESS_TOKEN_MESSAGE);
       throw Utils.unauthorized();
     }
 
-    return accessTokenSupport.extractUserId(token);
+    return parsedToken.userId();
   }
 }

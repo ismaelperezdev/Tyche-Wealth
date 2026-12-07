@@ -312,6 +312,13 @@ class AuthIdempotencyIntegrationTest {
     refreshTokenRepository.save(
         buildRefreshToken(
             TEST_REFRESH_TOKEN_EXISTING, savedUser, Instant.now().plusSeconds(3600), false));
+    AuthTokenDto accessToken = accessTokenCodec.generateToken(savedUser, AccessTokenType.ACCESS);
+    stringRedisTemplate
+        .opsForValue()
+        .set(
+            "auth:access-token:active:user:" + savedUser.getId(),
+            accessToken.jti(),
+            Duration.ofSeconds(accessToken.expiresIn()));
     AuthTokenDto recoveryToken =
         accessTokenCodec.generateToken(savedUser, AccessTokenType.FORGOT_PASSWORD);
     stringRedisTemplate
@@ -332,6 +339,11 @@ class AuthIdempotencyIntegrationTest {
 
     refresh(mockMvc, objectMapper, TEST_REFRESH_TOKEN_EXISTING)
         .andExpect(status().isUnauthorized());
+    assertEquals(
+        "revoked",
+        stringRedisTemplate
+            .opsForValue()
+            .get("auth:access-token:active:user:" + savedUser.getId()));
   }
 
   @Test

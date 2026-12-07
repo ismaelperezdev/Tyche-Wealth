@@ -148,6 +148,10 @@ public class AuthServiceImpl implements AuthService {
     AuthRefreshTokenHelper.LinkedRefreshToken newRefreshToken =
         authRefreshTokenHelper.saveToken(
             user, accessTokenPayload.jti(), LogConstants.REFRESH_TOKEN_ACTION);
+    tokenStateStore.setActiveAccessToken(
+        user.getId(),
+        accessTokenPayload.jti(),
+        accessTokenCodec.extractExpiration(accessTokenPayload.token()));
     authMetrics.incrementMetric(AuthMetricEnum.REFRESH_SUCCESS);
 
     return new RefreshTokenResponseDto(
