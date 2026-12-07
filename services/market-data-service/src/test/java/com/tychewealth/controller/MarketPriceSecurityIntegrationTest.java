@@ -4,13 +4,17 @@ import static com.tychewealth.constants.TestConstants.LATEST_PRICES_ENDPOINT;
 import static com.tychewealth.constants.TestConstants.PRICE_HISTORY_ENDPOINT;
 import static com.tychewealth.constants.TestConstants.TEST_SYMBOL;
 import static com.tychewealth.constants.TestConstants.TEST_SYMBOL_IN_FILTER;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.tychewealth.ratelimit.RateLimitStore;
 import com.tychewealth.store.MarketQuoteStore;
 import com.tychewealth.testdata.SecurityTestHelper;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -19,7 +23,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -51,9 +54,9 @@ class MarketPriceSecurityIntegrationTest {
 
   @Autowired private MockMvc mockMvc;
 
-  @MockitoBean private RedisTemplate<String, String> redisTemplate;
-
   @MockitoBean private MarketQuoteStore marketQuoteStore;
+
+  @MockitoBean private RateLimitStore rateLimitStore;
 
   @MockitoBean private JwtDecoder jwtDecoder;
 
@@ -105,6 +108,22 @@ class MarketPriceSecurityIntegrationTest {
                 .header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$").isArray());
+  }
+
+  @Test
+  void rejectsRequestsAboveTheConfiguredRateLimit() throws Exception {
+    String token = "rate-limited-service-token";
+    when(jwtDecoder.decode(token)).thenReturn(serviceJwt(token, "market-prices:read"));
+    when(rateLimitStore.increment(anyString(), anyString(), any(Duration.class))).thenReturn(6001L);
+
+    mockMvc
+        .perform(
+            get(LATEST_PRICES_ENDPOINT)
+                .param(TEST_SYMBOL_IN_FILTER, TEST_SYMBOL)
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isTooManyRequests())
+        .andExpect(jsonPath("$.code").value("TYCHE-621"))
+        .andExpect(jsonPath("$.type").value("RATE_LIMIT_EXCEEDED"));
   }
 
   @Test
@@ -164,6 +183,7 @@ class MarketPriceSecurityIntegrationTest {
     return Jwt.withTokenValue(token)
         .header("alg", "RS256")
         .issuer("http://localhost:8080")
+        .subject("portfolio-service")
         .issuedAt(now.minusSeconds(1))
         .expiresAt(now.plusSeconds(900))
         .claim("token_type", "service")

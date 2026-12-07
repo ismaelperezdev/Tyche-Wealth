@@ -6,7 +6,6 @@ import static com.tychewealth.constants.SecurityConstants.PRAGMA_NO_CACHE_HEADER
 import com.tychewealth.controller.PortfolioMarketDataApi;
 import com.tychewealth.dto.marketdata.AssetMarketPriceDto;
 import com.tychewealth.dto.marketdata.AssetPriceCheckpointDto;
-import com.tychewealth.ratelimit.RateLimitKey;
 import com.tychewealth.ratelimit.RateLimited;
 import com.tychewealth.service.PortfolioMarketDataService;
 import java.time.Instant;
@@ -27,7 +26,7 @@ public class PortfolioMarketDataApiController implements PortfolioMarketDataApi 
   private final PortfolioMarketDataService portfolioMarketDataService;
 
   @Override
-  @RateLimited(RateLimitKey.PORTFOLIO_MARKET_DATA_LATEST)
+  @RateLimited("PORTFOLIO_MARKET_DATA_LATEST")
   public ResponseEntity<List<AssetMarketPriceDto>> getLatestPrices(
       @AuthenticationPrincipal Long userId,
       @RequestParam(name = "portfolioIds", required = false) List<Long> portfolioIds,
@@ -38,7 +37,7 @@ public class PortfolioMarketDataApiController implements PortfolioMarketDataApi 
   }
 
   @Override
-  @RateLimited(RateLimitKey.PORTFOLIO_MARKET_DATA_HISTORY)
+  @RateLimited("PORTFOLIO_MARKET_DATA_HISTORY")
   public ResponseEntity<List<AssetPriceCheckpointDto>> getPriceHistory(
       @AuthenticationPrincipal Long userId,
       @RequestParam(name = "portfolioIds", required = false) List<Long> portfolioIds,

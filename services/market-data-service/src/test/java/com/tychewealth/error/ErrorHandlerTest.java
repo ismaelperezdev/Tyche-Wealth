@@ -113,7 +113,7 @@ class ErrorHandlerTest {
   }
 
   @Test
-  void shouldReturnInternalErrorDefinitionForUnhandledResponseStatusExceptionStatus() {
+  void shouldReturnRateLimitBackendErrorForServiceUnavailable() {
     ResponseEntity<ErrorResponse> response =
         errorHandler.handleResponseStatusException(
             new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE));
@@ -121,8 +121,21 @@ class ErrorHandlerTest {
     assertErrorResponse(
         response,
         HttpStatus.SERVICE_UNAVAILABLE,
-        ErrorDefinition.GENERIC_INTERNAL_ERROR,
-        ErrorDefinition.GENERIC_INTERNAL_ERROR.getDescription());
+        ErrorDefinition.RATE_LIMIT_BACKEND_UNAVAILABLE,
+        ErrorDefinition.RATE_LIMIT_BACKEND_UNAVAILABLE.getDescription());
+  }
+
+  @Test
+  void shouldReturnRateLimitExceededErrorForTooManyRequests() {
+    ResponseEntity<ErrorResponse> response =
+        errorHandler.handleResponseStatusException(
+            new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS));
+
+    assertErrorResponse(
+        response,
+        HttpStatus.TOO_MANY_REQUESTS,
+        ErrorDefinition.RATE_LIMIT_EXCEEDED,
+        ErrorDefinition.RATE_LIMIT_EXCEEDED.getDescription());
   }
 
   private void assertErrorResponse(

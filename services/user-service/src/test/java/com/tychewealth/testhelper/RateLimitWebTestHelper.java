@@ -1,12 +1,18 @@
 package com.tychewealth.testhelper;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 public final class RateLimitWebTestHelper {
 
@@ -23,6 +29,14 @@ public final class RateLimitWebTestHelper {
 
   public static MockHttpServletResponse buildResponse() {
     return new MockHttpServletResponse();
+  }
+
+  public static ResultActions postJson(
+      MockMvc mockMvc, ObjectMapper objectMapper, String path, Object request) throws Exception {
+    return mockMvc.perform(
+        post(path)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(objectMapper.writeValueAsString(request)));
   }
 
   public static InMemoryRateLimitStore buildStore(MutableClock clock) {

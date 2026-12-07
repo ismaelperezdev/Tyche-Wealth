@@ -97,6 +97,11 @@ app:
       password: ${PROMETHEUS_PASSWORD}
   market-symbol:
     batch-size: ${MARKET_SYMBOL_BATCH_SIZE:500}
+  rate-limit:
+    latest-max-requests: ${MDS_RATE_LIMIT_LATEST:6000}
+    checkpoints-max-requests: ${MDS_RATE_LIMIT_CHECKPOINTS:3000}
+    sampled-history-max-requests: ${MDS_RATE_LIMIT_SAMPLED_HISTORY:3000}
+    exchange-rates-max-requests: ${MDS_RATE_LIMIT_EXCHANGE_RATES:3000}
   exchange-rate-ingestion:
     base-currency: ${FRANKFURTER_BASE_CURRENCY:EUR}
     quote-currencies: ${FRANKFURTER_QUOTE_CURRENCIES:USD,GBP,CHF,JPY,CNY,ARS,BRL,CLP,COP,DOP,MXN,PEN,PYG,SVC,UYU,VES}

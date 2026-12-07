@@ -59,7 +59,10 @@ public enum ErrorDefinition {
   MARKET_AUTHENTICATION_SERVICE_UNAVAILABLE(
       "TYCHE-620",
       "MARKET_AUTHENTICATION_SERVICE_UNAVAILABLE",
-      "The authentication service is temporarily unavailable");
+      "The authentication service is temporarily unavailable"),
+  RATE_LIMIT_EXCEEDED("TYCHE-621", "RATE_LIMIT_EXCEEDED", "Rate limit exceeded"),
+  RATE_LIMIT_BACKEND_UNAVAILABLE(
+      "TYCHE-622", "RATE_LIMIT_BACKEND_UNAVAILABLE", "Rate limiting is temporarily unavailable");
 
   private final String code;
   private final String type;

@@ -5,6 +5,7 @@ import static com.tychewealth.constants.TestConstants.TEST_PROMETHEUS_USERNAME;
 import static com.tychewealth.constants.TestConstants.TEST_REFRESH_TOKEN_PEPPER;
 
 import com.tychewealth.controller.impl.AuthApiController;
+import com.tychewealth.controller.impl.UserApiController;
 import com.tychewealth.email.EmailSender;
 import com.tychewealth.entity.RefreshTokenEntity;
 import com.tychewealth.entity.TrustedDeviceEntity;
@@ -14,10 +15,10 @@ import com.tychewealth.error.handler.ErrorHandler;
 import com.tychewealth.mapper.user.UserMapperImpl;
 import com.tychewealth.monitoring.AuthMetrics;
 import com.tychewealth.monitoring.UserMetrics;
-import com.tychewealth.ratelimit.support.AuthRateLimitSupport;
 import com.tychewealth.repository.RefreshTokenRepository;
 import com.tychewealth.repository.TrustedDeviceRepository;
 import com.tychewealth.repository.UserRepository;
+import com.tychewealth.service.UserService;
 import com.tychewealth.service.email.AuthEmailFactory;
 import com.tychewealth.service.email.VerificationEmailWorkflow;
 import com.tychewealth.service.email.support.EmailTemplateSupport;
@@ -62,6 +63,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
   IntegrationTestConfig.class,
   AuthRateLimitConfig.class,
   AuthApiController.class,
+  UserApiController.class,
   AuthServiceImpl.class,
   AuthValidationHelper.class,
   AuthRegisterHelper.class,
@@ -86,7 +88,6 @@ import org.springframework.data.redis.core.StringRedisTemplate;
   AccessTokenSupport.class,
   OneTimeTokenGuard.class,
   TokenStateSupport.class,
-  AuthRateLimitSupport.class
 })
 @EnableJpaRepositories(
     basePackageClasses = {
@@ -103,6 +104,11 @@ public class AuthIntegrationTestConfig {
     EmailSender emailSender = Mockito.mock(EmailSender.class);
     Mockito.when(emailSender.send(Mockito.any())).thenReturn(EmailSendResult.DELIVERED);
     return emailSender;
+  }
+
+  @Bean
+  public UserService userService() {
+    return Mockito.mock(UserService.class);
   }
 
   @Bean
@@ -173,7 +179,23 @@ public class AuthIntegrationTestConfig {
               "app.auth.verify-login-device-rate-limit.max-requests=2",
               "app.auth.verify-login-device-rate-limit.window-seconds=300",
               "app.auth.refresh-rate-limit.max-requests=2",
-              "app.auth.refresh-rate-limit.window-seconds=60")
+              "app.auth.refresh-rate-limit.window-seconds=60",
+              "app.auth.verify-registration-rate-limit.max-requests=2",
+              "app.auth.verify-registration-rate-limit.window-seconds=60",
+              "app.auth.logout-rate-limit.max-requests=2",
+              "app.auth.logout-rate-limit.window-seconds=60",
+              "app.auth.user-retrieve-rate-limit.max-requests=2",
+              "app.auth.user-retrieve-rate-limit.window-seconds=60",
+              "app.auth.user-update-rate-limit.max-requests=2",
+              "app.auth.user-update-rate-limit.window-seconds=60",
+              "app.auth.user-delete-rate-limit.max-requests=2",
+              "app.auth.user-delete-rate-limit.window-seconds=60",
+              "app.auth.user-update-password-rate-limit.max-requests=2",
+              "app.auth.user-update-password-rate-limit.window-seconds=60",
+              "app.auth.user-retrieve-trusted-devices-rate-limit.max-requests=2",
+              "app.auth.user-retrieve-trusted-devices-rate-limit.window-seconds=60",
+              "app.auth.user-delete-trusted-device-rate-limit.max-requests=2",
+              "app.auth.user-delete-trusted-device-rate-limit.window-seconds=60")
           .applyTo(applicationContext.getEnvironment());
     }
   }

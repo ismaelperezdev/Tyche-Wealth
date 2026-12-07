@@ -31,7 +31,6 @@ import com.tychewealth.dto.asset.AssetResponseDto;
 import com.tychewealth.dto.asset.request.AssetBatchCreateRequestDto;
 import com.tychewealth.dto.asset.request.AssetCreateRequestDto;
 import com.tychewealth.dto.asset.request.AssetUpdateRequestDto;
-import com.tychewealth.ratelimit.RateLimitKey;
 import com.tychewealth.ratelimit.RateLimited;
 import com.tychewealth.service.AssetService;
 import jakarta.validation.Valid;
@@ -64,7 +63,7 @@ public class AssetApiController implements AssetApi {
   private final AssetService assetService;
 
   @Override
-  @RateLimited(RateLimitKey.ASSET_CREATE)
+  @RateLimited("ASSET_CREATE")
   public ResponseEntity<AssetResponseDto> create(
       @AuthenticationPrincipal Long userId,
       Long portfolioId,
@@ -78,7 +77,7 @@ public class AssetApiController implements AssetApi {
   }
 
   @Override
-  @RateLimited(RateLimitKey.ASSET_LIST)
+  @RateLimited("ASSET_LIST")
   public ResponseEntity<List<AssetResponseDto>> listAssets(
       @AuthenticationPrincipal Long userId,
       Long portfolioId,
@@ -102,7 +101,7 @@ public class AssetApiController implements AssetApi {
   }
 
   @Override
-  @RateLimited(RateLimitKey.ASSET_RETRIEVE)
+  @RateLimited("ASSET_RETRIEVE")
   public ResponseEntity<AssetResponseDto> retrieve(
       @AuthenticationPrincipal Long userId, Long portfolioId, Long assetId) {
     log.info(REQUEST_START + PORTFOLIO_ID + USER_ID, ASSET, RETRIEVE_ACTION, portfolioId, userId);
@@ -114,7 +113,7 @@ public class AssetApiController implements AssetApi {
   }
 
   @Override
-  @RateLimited(RateLimitKey.ASSET_UPDATE)
+  @RateLimited("ASSET_UPDATE")
   public ResponseEntity<AssetResponseDto> update(
       @AuthenticationPrincipal Long userId,
       Long portfolioId,
@@ -129,7 +128,7 @@ public class AssetApiController implements AssetApi {
   }
 
   @Override
-  @RateLimited(RateLimitKey.ASSET_DELETE)
+  @RateLimited("ASSET_DELETE")
   public ResponseEntity<Void> delete(
       @AuthenticationPrincipal Long userId, Long portfolioId, Long assetId) {
     log.info(REQUEST_START + PORTFOLIO_ID + USER_ID, ASSET, DELETE_ACTION, portfolioId, userId);
@@ -141,7 +140,7 @@ public class AssetApiController implements AssetApi {
   }
 
   @Override
-  @RateLimited(RateLimitKey.ASSET_BATCH_CREATE)
+  @RateLimited("ASSET_BATCH_CREATE")
   public ResponseEntity<List<AssetResponseDto>> createBatchFromImportedAssets(
       @AuthenticationPrincipal Long userId,
       Long portfolioId,
@@ -156,7 +155,7 @@ public class AssetApiController implements AssetApi {
   }
 
   @Override
-  @RateLimited(RateLimitKey.ASSET_IMPORT)
+  @RateLimited("ASSET_IMPORT")
   public ResponseEntity<AssetImportResponseDto> importAssets(
       @AuthenticationPrincipal Long userId, @RequestPart("file") MultipartFile file) {
     log.info(REQUEST_START + USER_ID, ASSET, IMPORT_ASSETS_ACTION, userId);
@@ -168,7 +167,7 @@ public class AssetApiController implements AssetApi {
   }
 
   @Override
-  @RateLimited(RateLimitKey.ASSET_IMPORT_RETRIEVE)
+  @RateLimited("ASSET_IMPORT_RETRIEVE")
   public ResponseEntity<AssetImportResponseDto> retrieveImportedAssets(
       @AuthenticationPrincipal Long userId, @PathVariable(IMPORT_ID_PATH) String importId) {
     log.info(REQUEST_START + USER_ID, ASSET, RETRIEVE_ACTION, userId);

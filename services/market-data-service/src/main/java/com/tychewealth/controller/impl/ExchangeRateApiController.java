@@ -7,6 +7,7 @@ import static com.tychewealth.constants.LogConstants.EXCHANGE_RATE_READ_ACTION;
 
 import com.tychewealth.controller.ExchangeRateApi;
 import com.tychewealth.dto.exchangerate.ExchangeRateResponseDto;
+import com.tychewealth.ratelimit.RateLimited;
 import com.tychewealth.service.ExchangeRateReadService;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +24,7 @@ public class ExchangeRateApiController implements ExchangeRateApi {
   private final ExchangeRateReadService exchangeRateReadService;
 
   @Override
+  @RateLimited("EXCHANGE_RATES")
   public ResponseEntity<List<ExchangeRateResponseDto>> retrieveExchangeRates(
       List<String> baseCurrencies, List<String> quoteCurrencies) {
     log.info(

@@ -8,6 +8,7 @@ import com.tychewealth.listing.domain.PageCriteria;
 import com.tychewealth.listing.enums.FilterOperator;
 import com.tychewealth.listing.filter.ListQuery;
 import com.tychewealth.listing.filter.PaginationHttpHeaders;
+import com.tychewealth.ratelimit.RateLimited;
 import com.tychewealth.service.LatestPricesResult;
 import com.tychewealth.service.MarketPriceReadService;
 import com.tychewealth.service.helper.MarketPriceQueryValidationHelper;
@@ -29,6 +30,7 @@ public class MarketPriceApiController implements MarketPriceApi {
   private final MarketPriceQueryValidationHelper validationHelper;
 
   @Override
+  @RateLimited("LATEST")
   public ResponseEntity<List<LatestPriceResponseDto>> getLatestPrices(
       ListQuery query, HttpServletRequest request) {
     LatestPricesResult result = marketPriceReadService.getLatestPrices(query);
@@ -43,6 +45,7 @@ public class MarketPriceApiController implements MarketPriceApi {
   }
 
   @Override
+  @RateLimited("CHECKPOINTS")
   public ResponseEntity<List<PriceCheckpointDto>> retrievePriceCheckpoints(
       List<String> symbols, List<String> capturedAts) {
     if (capturedAts != null && capturedAts.size() > 1) {
@@ -58,6 +61,7 @@ public class MarketPriceApiController implements MarketPriceApi {
   }
 
   @Override
+  @RateLimited("SAMPLED_HISTORY")
   public ResponseEntity<List<PriceCheckpointDto>> getSampledPriceHistory(
       List<String> symbols, String from, String to) {
     Instant parsedFrom = validationHelper.parseCapturedAt(from);

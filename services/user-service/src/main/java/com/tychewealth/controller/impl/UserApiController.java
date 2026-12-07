@@ -13,6 +13,7 @@ import com.tychewealth.dto.user.request.UserPasswordUpdateRequestDto;
 import com.tychewealth.dto.user.request.UserUpdateRequestDto;
 import com.tychewealth.enums.UserMetricEnum;
 import com.tychewealth.monitoring.UserMetrics;
+import com.tychewealth.ratelimit.RateLimited;
 import com.tychewealth.service.UserService;
 import com.tychewealth.utils.LogContextFactory;
 import jakarta.validation.Valid;
@@ -46,6 +47,7 @@ public class UserApiController implements UserApi {
   private final UserMetrics userMetrics;
 
   @Override
+  @RateLimited("USER_RETRIEVE")
   public ResponseEntity<UserResponseDto> retrieve(@AuthenticationPrincipal Long userId) {
     userMetrics.incrementMetric(UserMetricEnum.RETRIEVE_REQUESTS);
     log.info(LogConstants.REQUEST_START, LogConstants.USER, LogConstants.RETRIEVE_ACTION);
@@ -63,6 +65,7 @@ public class UserApiController implements UserApi {
   }
 
   @Override
+  @RateLimited("USER_RETRIEVE_TRUSTED_DEVICES")
   public ResponseEntity<List<TrustedDeviceResponseDto>> retrieveTrustedDevices(
       @AuthenticationPrincipal Long userId) {
     log.info(
@@ -83,6 +86,7 @@ public class UserApiController implements UserApi {
   }
 
   @Override
+  @RateLimited("USER_DELETE_TRUSTED_DEVICE")
   public ResponseEntity<Void> deleteTrustedDevice(
       @AuthenticationPrincipal Long userId, Long deviceId) {
     log.info(
@@ -109,6 +113,7 @@ public class UserApiController implements UserApi {
   }
 
   @Override
+  @RateLimited("USER_UPDATE")
   public ResponseEntity<UserResponseDto> update(
       @AuthenticationPrincipal Long userId,
       @Valid @RequestBody UserUpdateRequestDto updateRequest) {
@@ -132,6 +137,7 @@ public class UserApiController implements UserApi {
   }
 
   @Override
+  @RateLimited("USER_UPDATE_PASSWORD")
   public ResponseEntity<Void> updatePassword(
       @AuthenticationPrincipal Long userId,
       @RequestHeader(value = AUTHORIZATION_HEADER, required = false) String authorizationHeader,
@@ -156,6 +162,7 @@ public class UserApiController implements UserApi {
   }
 
   @Override
+  @RateLimited("USER_DELETE")
   public ResponseEntity<Void> delete(
       @AuthenticationPrincipal Long userId,
       @RequestHeader(value = AUTHORIZATION_HEADER, required = false) String authorizationHeader) {
