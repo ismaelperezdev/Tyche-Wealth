@@ -16,13 +16,16 @@ import com.tychewealth.error.handler.ErrorDefinition;
 import com.tychewealth.mapper.user.UserMapper;
 import com.tychewealth.monitoring.AuthMetrics;
 import com.tychewealth.ratelimit.RateLimitStore;
+import com.tychewealth.service.AuthLoginResult;
 import com.tychewealth.service.email.AuthEmailFactory;
 import com.tychewealth.service.token.AccessTokenCodec;
 import com.tychewealth.service.trusteddevice.TrustedDeviceManager;
 import java.time.Duration;
+import java.util.Optional;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
 
 /**
@@ -48,9 +51,12 @@ public class AuthLoginHelper {
   private final UserMapper userMapper;
   private final AuthMetrics authMetrics;
 
-  public LoginResponseDto login(UserEntity user) {
-
-    handleUntrustedDeviceLogin(user);
+  public AuthLoginResult login(UserEntity user) {
+    Optional<ResponseCookie> trustedDeviceCookie =
+        trustedDeviceManager.renewTrustedDeviceForLogin(user);
+    if (trustedDeviceCookie.isEmpty()) {
+      handleUntrustedDeviceLogin(user);
+    }
 
     UserResponseDto response = userMapper.toDto(user);
     AuthTokenDto tokenPayload = accessTokenCodec.generateToken(user, AccessTokenType.ACCESS);
@@ -65,19 +71,17 @@ public class AuthLoginHelper {
         LogConstants.LOGIN_ACTION,
         user.getId());
 
-    return new LoginResponseDto(
-        tokenPayload.tokenType(),
-        tokenPayload.token(),
-        refreshToken.token(),
-        tokenPayload.expiresIn(),
-        response);
+    return new AuthLoginResult(
+        new LoginResponseDto(
+            tokenPayload.tokenType(),
+            tokenPayload.token(),
+            refreshToken.token(),
+            tokenPayload.expiresIn(),
+            response),
+        trustedDeviceCookie);
   }
 
   private void handleUntrustedDeviceLogin(UserEntity user) {
-    if (trustedDeviceManager.isTrustedCurrentDevice(user)) {
-      return;
-    }
-
     if (trustedDeviceManager.hasReachedTrustedDeviceLimit(user.getId())) {
       log.warn(
           LogConstants.REQUEST_CONFLICT + LogConstants.USER_ID,

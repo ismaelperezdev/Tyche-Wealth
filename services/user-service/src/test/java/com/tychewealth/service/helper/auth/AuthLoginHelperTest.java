@@ -40,16 +40,19 @@ import com.tychewealth.error.handler.ErrorDefinition;
 import com.tychewealth.mapper.user.UserMapper;
 import com.tychewealth.monitoring.AuthMetrics;
 import com.tychewealth.ratelimit.RateLimitStore;
+import com.tychewealth.service.AuthLoginResult;
 import com.tychewealth.service.email.AuthEmailFactory;
 import com.tychewealth.service.token.AccessTokenCodec;
 import com.tychewealth.service.trusteddevice.TrustedDeviceManager;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
 
 @ExtendWith(MockitoExtension.class)
 class AuthLoginHelperTest {
@@ -95,19 +98,24 @@ class AuthLoginHelperTest {
     AuthRefreshTokenHelper.LinkedRefreshToken refreshToken =
         new AuthRefreshTokenHelper.LinkedRefreshToken(TEST_REFRESH_TOKEN_EXISTING, null);
 
-    when(trustedDeviceManager.isTrustedCurrentDevice(user)).thenReturn(true);
+    ResponseCookie trustedDeviceCookie =
+        ResponseCookie.from("trusted_device", "trusted-token").build();
+    when(trustedDeviceManager.renewTrustedDeviceForLogin(user))
+        .thenReturn(Optional.of(trustedDeviceCookie));
     when(userMapper.toDto(user)).thenReturn(responseDto);
     when(accessTokenCodec.generateToken(user, AccessTokenType.ACCESS)).thenReturn(accessToken);
     when(refreshTokenHelper.saveToken(user, TEST_ACCESS_TOKEN_JTI, LOGIN_ACTION))
         .thenReturn(refreshToken);
 
-    LoginResponseDto result = authLoginHelper.login(user);
+    AuthLoginResult loginResult = authLoginHelper.login(user);
+    LoginResponseDto result = loginResult.response();
 
     assertEquals(TOKEN_TYPE_BEARER, result.getTokenType());
     assertEquals(TEST_ACCESS_TOKEN, result.getAccessToken());
     assertEquals(TEST_REFRESH_TOKEN_EXISTING, result.getRefreshToken());
     assertEquals(TEST_ACCESS_TOKEN_TTL_SECONDS, result.getExpiresIn());
     assertSame(responseDto, result.getUser());
+    assertEquals(Optional.of(trustedDeviceCookie), loginResult.trustedDeviceCookie());
     assertEquals(1.0, counterValue(meterRegistry, AuthMetricEnum.LOGIN_SUCCESS.metricName()));
 
     verify(refreshTokenHelper).revokeActiveTokensByUserId(TEST_USER_ID);
@@ -120,7 +128,7 @@ class AuthLoginHelperTest {
     UserEntity user = buildUser(TEST_EMAIL_LAURA, TEST_USERNAME_LAURA, null);
     user.setId(TEST_USER_ID);
 
-    when(trustedDeviceManager.isTrustedCurrentDevice(user)).thenReturn(false);
+    when(trustedDeviceManager.renewTrustedDeviceForLogin(user)).thenReturn(Optional.empty());
     when(trustedDeviceManager.hasReachedTrustedDeviceLimit(TEST_USER_ID)).thenReturn(true);
 
     AuthException exception = assertThrows(AuthException.class, () -> authLoginHelper.login(user));
@@ -148,7 +156,7 @@ class AuthLoginHelperTest {
             TEST_EMAIL_HTML_BODY,
             TEST_EMAIL_TEXT_BODY);
 
-    when(trustedDeviceManager.isTrustedCurrentDevice(user)).thenReturn(false);
+    when(trustedDeviceManager.renewTrustedDeviceForLogin(user)).thenReturn(Optional.empty());
     when(trustedDeviceManager.hasReachedTrustedDeviceLimit(TEST_USER_ID)).thenReturn(false);
     when(rateLimitStore.increment(
             AUTH_LOGIN_DEVICE_EMAIL_COOLDOWN_NAMESPACE,
@@ -178,7 +186,7 @@ class AuthLoginHelperTest {
     UserEntity user = buildUser(TEST_EMAIL_LAURA, TEST_USERNAME_LAURA, null);
     user.setId(TEST_USER_ID);
 
-    when(trustedDeviceManager.isTrustedCurrentDevice(user)).thenReturn(false);
+    when(trustedDeviceManager.renewTrustedDeviceForLogin(user)).thenReturn(Optional.empty());
     when(trustedDeviceManager.hasReachedTrustedDeviceLimit(TEST_USER_ID)).thenReturn(false);
     when(rateLimitStore.increment(
             AUTH_LOGIN_DEVICE_EMAIL_COOLDOWN_NAMESPACE,
@@ -212,7 +220,7 @@ class AuthLoginHelperTest {
             TEST_EMAIL_HTML_BODY,
             TEST_EMAIL_TEXT_BODY);
 
-    when(trustedDeviceManager.isTrustedCurrentDevice(user)).thenReturn(false);
+    when(trustedDeviceManager.renewTrustedDeviceForLogin(user)).thenReturn(Optional.empty());
     when(trustedDeviceManager.hasReachedTrustedDeviceLimit(TEST_USER_ID)).thenReturn(false);
     when(rateLimitStore.increment(
             AUTH_LOGIN_DEVICE_EMAIL_COOLDOWN_NAMESPACE,
@@ -255,7 +263,7 @@ class AuthLoginHelperTest {
             TEST_EMAIL_HTML_BODY,
             TEST_EMAIL_TEXT_BODY);
 
-    when(trustedDeviceManager.isTrustedCurrentDevice(user)).thenReturn(false);
+    when(trustedDeviceManager.renewTrustedDeviceForLogin(user)).thenReturn(Optional.empty());
     when(trustedDeviceManager.hasReachedTrustedDeviceLimit(TEST_USER_ID)).thenReturn(false);
     when(rateLimitStore.increment(
             AUTH_LOGIN_DEVICE_EMAIL_COOLDOWN_NAMESPACE,
@@ -301,7 +309,7 @@ class AuthLoginHelperTest {
         EmailException.of(
             ErrorDefinition.EMAIL_DELIVERY_FAILED, null, HttpStatus.INTERNAL_SERVER_ERROR);
 
-    when(trustedDeviceManager.isTrustedCurrentDevice(user)).thenReturn(false);
+    when(trustedDeviceManager.renewTrustedDeviceForLogin(user)).thenReturn(Optional.empty());
     when(trustedDeviceManager.hasReachedTrustedDeviceLimit(TEST_USER_ID)).thenReturn(false);
     when(rateLimitStore.increment(
             AUTH_LOGIN_DEVICE_EMAIL_COOLDOWN_NAMESPACE,
@@ -349,7 +357,7 @@ class AuthLoginHelperTest {
         EmailException.of(
             ErrorDefinition.EMAIL_DELIVERY_FAILED, null, HttpStatus.INTERNAL_SERVER_ERROR);
 
-    when(trustedDeviceManager.isTrustedCurrentDevice(user)).thenReturn(false);
+    when(trustedDeviceManager.renewTrustedDeviceForLogin(user)).thenReturn(Optional.empty());
     when(trustedDeviceManager.hasReachedTrustedDeviceLimit(TEST_USER_ID)).thenReturn(false);
     when(rateLimitStore.increment(
             AUTH_LOGIN_DEVICE_EMAIL_COOLDOWN_NAMESPACE,

@@ -2,7 +2,6 @@ package com.tychewealth.service.impl;
 
 import com.tychewealth.constants.LogConstants;
 import com.tychewealth.dto.auth.AuthTokenDto;
-import com.tychewealth.dto.auth.LoginResponseDto;
 import com.tychewealth.dto.auth.RefreshTokenResponseDto;
 import com.tychewealth.dto.auth.request.ForgotPasswordRequestDto;
 import com.tychewealth.dto.auth.request.LoginRequestDto;
@@ -16,6 +15,7 @@ import com.tychewealth.entity.UserEntity;
 import com.tychewealth.enums.AccessTokenType;
 import com.tychewealth.enums.AuthMetricEnum;
 import com.tychewealth.monitoring.AuthMetrics;
+import com.tychewealth.service.AuthLoginResult;
 import com.tychewealth.service.AuthService;
 import com.tychewealth.service.email.VerificationEmailWorkflow;
 import com.tychewealth.service.helper.auth.AuthForgotPasswordHelper;
@@ -128,7 +128,7 @@ public class AuthServiceImpl implements AuthService {
   }
 
   @Override
-  public LoginResponseDto login(LoginRequestDto login) {
+  public AuthLoginResult login(LoginRequestDto login) {
     UserEntity user = authValidationHelper.validateLoginRequest(login);
     return authLoginHelper.login(user);
   }

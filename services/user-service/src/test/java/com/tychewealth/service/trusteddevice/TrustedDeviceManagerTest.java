@@ -144,6 +144,41 @@ class TrustedDeviceManagerTest {
   }
 
   @Test
+  void renewTrustedDeviceForLoginExtendsExpiryAndReturnsSameCookie() {
+    UserEntity user = buildUser(TEST_EMAIL_LAURA, null, null);
+    user.setId(TRUSTED_DEVICE_USER_ID);
+    TrustedDeviceEntity trustedDevice = new TrustedDeviceEntity();
+    trustedDevice.setExpiresAt(Instant.now().plus(Duration.ofDays(1)));
+    setTrustedDeviceCookie();
+    when(trustedDeviceRepository.findActiveByUserIdAndTokenHashForUpdate(
+            eq(TRUSTED_DEVICE_USER_ID), eq(Utils.sha256Hex(TEST_TRUSTED_DEVICE_TOKEN)), any()))
+        .thenReturn(Optional.of(trustedDevice));
+
+    ResponseCookie cookie = trustedDeviceManager.renewTrustedDeviceForLogin(user).orElseThrow();
+
+    assertEquals(TEST_TRUSTED_DEVICE_COOKIE_NAME, cookie.getName());
+    assertEquals(TEST_TRUSTED_DEVICE_TOKEN, cookie.getValue());
+    assertEquals(Duration.ofDays(30), cookie.getMaxAge());
+    assertEquals(
+        Duration.ofDays(30),
+        Duration.between(trustedDevice.getLastUsedAt(), trustedDevice.getExpiresAt()));
+    verify(trustedDeviceRepository).save(trustedDevice);
+  }
+
+  @Test
+  void renewTrustedDeviceForLoginReturnsEmptyWhenCookieIsNotActive() {
+    UserEntity user = buildUser(TEST_EMAIL_LAURA, null, null);
+    user.setId(TRUSTED_DEVICE_USER_ID);
+    setTrustedDeviceCookie();
+    when(trustedDeviceRepository.findActiveByUserIdAndTokenHashForUpdate(
+            eq(TRUSTED_DEVICE_USER_ID), eq(Utils.sha256Hex(TEST_TRUSTED_DEVICE_TOKEN)), any()))
+        .thenReturn(Optional.empty());
+
+    assertTrue(trustedDeviceManager.renewTrustedDeviceForLogin(user).isEmpty());
+    verify(trustedDeviceRepository, never()).save(any());
+  }
+
+  @Test
   void createTrustedDeviceCookieIssuesNewTokenWhenPresentedCookieWasRevoked() {
     UserEntity user = buildUser(TEST_EMAIL_LAURA, null, null);
     user.setId(TRUSTED_DEVICE_USER_ID);

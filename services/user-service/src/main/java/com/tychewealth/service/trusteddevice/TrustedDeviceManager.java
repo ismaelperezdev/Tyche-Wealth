@@ -28,14 +28,14 @@ import org.springframework.web.context.request.ServletRequestAttributes;
  *
  * <p>Stores only SHA-256 token hashes, refreshes existing device records, enforces the per-user
  * device limit, and creates secure HTTP-only cookies with the configured security attributes.
- * Expired devices are removed before limit checks so stale credentials do not consume capacity.
+ * Expired devices are revoked before limit checks so stale credentials do not consume capacity.
  */
 @Component
 public class TrustedDeviceManager {
 
   private static final String TRUSTED_DEVICE_COOKIE_NAME = "trusted_device";
   private static final int MAX_TRUSTED_DEVICES_PER_USER = 3;
-  private static final Duration TRUSTED_DEVICE_MAX_AGE = Duration.ofSeconds(Integer.MAX_VALUE);
+  private static final Duration TRUSTED_DEVICE_MAX_AGE = Duration.ofDays(30);
 
   private final TrustedDeviceRepository trustedDeviceRepository;
   private final UserRepository userRepository;
@@ -123,6 +123,29 @@ public class TrustedDeviceManager {
                 trustedDeviceRepository.findByUserIdAndTokenHashAndExpiresAtAfterAndRevokedAtIsNull(
                     user.getId(), tokenHash, now))
         .isPresent();
+  }
+
+  @Transactional
+  public Optional<ResponseCookie> renewTrustedDeviceForLogin(UserEntity user) {
+    Optional<String> trustedDeviceToken = extractTrustedDeviceToken();
+    if (trustedDeviceToken.isEmpty()) {
+      return Optional.empty();
+    }
+
+    Instant now = Instant.now();
+    Optional<TrustedDeviceEntity> trustedDevice =
+        trustedDeviceRepository.findActiveByUserIdAndTokenHashForUpdate(
+            user.getId(), Utils.sha256Hex(trustedDeviceToken.get()), now);
+    if (trustedDevice.isEmpty()) {
+      return Optional.empty();
+    }
+
+    TrustedDeviceEntity device = trustedDevice.get();
+    device.setLastUsedAt(now);
+    device.setExpiresAt(now.plus(TRUSTED_DEVICE_MAX_AGE));
+    trustedDeviceRepository.save(device);
+
+    return Optional.of(buildTrustedDeviceCookie(trustedDeviceToken.get(), TRUSTED_DEVICE_MAX_AGE));
   }
 
   public List<TrustedDeviceEntity> retrieveActiveDevices(Long userId) {

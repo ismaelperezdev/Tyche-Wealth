@@ -74,6 +74,7 @@ import com.tychewealth.dto.auth.request.ResetPasswordRequestDto;
 import com.tychewealth.dto.email.request.EmailMessageDto;
 import com.tychewealth.email.EmailSender;
 import com.tychewealth.entity.RefreshTokenEntity;
+import com.tychewealth.entity.TrustedDeviceEntity;
 import com.tychewealth.entity.UserEntity;
 import com.tychewealth.enums.AccessTokenType;
 import com.tychewealth.error.handler.ErrorDefinition;
@@ -84,6 +85,7 @@ import com.tychewealth.repository.UserRepository;
 import com.tychewealth.service.token.AccessTokenCodec;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.Cookie;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -807,6 +809,32 @@ class AuthApiControllerIntegrationTest {
     refresh(mockMvc, objectMapper, secondLoginResponse.getRefreshToken())
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.refreshToken").isString());
+  }
+
+  @Test
+  void loginRenewsTrustedDeviceExpiryAndCookieForThirtyDays() throws Exception {
+    UserEntity savedUser = userRepository.saveAndFlush(existingLoginUser);
+    Cookie cookie = seedTrustedDevice(trustedDeviceRepository, savedUser);
+    trustedDeviceRepository.flush();
+    TrustedDeviceEntity deviceBeforeLogin = trustedDeviceRepository.findAll().getFirst();
+
+    loginRequest(mockMvc, objectMapper, validLoginRequest, cookie)
+        .andExpect(status().isOk())
+        .andExpect(
+            org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                .string(HttpHeaders.SET_COOKIE, containsString("Max-Age=2592000")))
+        .andExpect(
+            org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                .string(HttpHeaders.SET_COOKIE, containsString(cookie.getValue())));
+
+    TrustedDeviceEntity renewedDevice =
+        trustedDeviceRepository.findById(deviceBeforeLogin.getId()).orElseThrow();
+    assertTrue(renewedDevice.getLastUsedAt().isAfter(deviceBeforeLogin.getLastUsedAt()));
+    assertTrue(renewedDevice.getExpiresAt().isBefore(deviceBeforeLogin.getExpiresAt()));
+    Duration actualLifetime =
+        Duration.between(renewedDevice.getLastUsedAt(), renewedDevice.getExpiresAt());
+    assertTrue(actualLifetime.compareTo(Duration.ofDays(30).minusMillis(1)) >= 0);
+    assertTrue(actualLifetime.compareTo(Duration.ofDays(30).plusMillis(1)) <= 0);
   }
 
   @ParameterizedTest
