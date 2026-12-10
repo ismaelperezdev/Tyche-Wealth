@@ -5,6 +5,8 @@ WORKDIR /app
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
 COPY clients/market-data-client/pom.xml clients/market-data-client/pom.xml
+COPY clients/user-client/pom.xml clients/user-client/pom.xml
+COPY clients/portfolio-client/pom.xml clients/portfolio-client/pom.xml
 COPY libraries/redis-support/pom.xml libraries/redis-support/pom.xml
 COPY libraries/listing-support/pom.xml libraries/listing-support/pom.xml
 COPY libraries/service-auth-support/pom.xml libraries/service-auth-support/pom.xml
