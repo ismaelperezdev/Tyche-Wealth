@@ -22,6 +22,8 @@
         <module>libraries/listing-support</module>
         <module>libraries/service-auth-support</module>
         <module>clients/market-data-client</module>
+        <module>clients/user-client</module>
+        <module>clients/portfolio-client</module>
         <module>services/user-service</module>
         <module>services/portfolio-service</module>
         <module>services/market-data-service</module>

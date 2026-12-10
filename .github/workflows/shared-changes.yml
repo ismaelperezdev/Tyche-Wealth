@@ -65,6 +65,18 @@ jobs:
       - name: Test market-data-client
         run: ./mvnw -pl clients/market-data-client -am test
 
+      - name: Build user-client
+        run: ./mvnw -pl clients/user-client -am -DskipTests package
+
+      - name: Test user-client
+        run: ./mvnw -pl clients/user-client -am test
+
+      - name: Build portfolio-client
+        run: ./mvnw -pl clients/portfolio-client -am -DskipTests package
+
+      - name: Test portfolio-client
+        run: ./mvnw -pl clients/portfolio-client -am test
+
   security:
     if: ${{ github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
