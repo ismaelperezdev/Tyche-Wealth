@@ -41,6 +41,7 @@ import com.tychewealth.repository.RefreshTokenRepository;
 import com.tychewealth.repository.TrustedDeviceRepository;
 import com.tychewealth.repository.UserRepository;
 import com.tychewealth.service.token.AccessTokenCodec;
+import com.tychewealth.service.token.TokenValidator;
 import com.tychewealth.service.trusteddevice.TrustedDeviceManager;
 import jakarta.servlet.http.Cookie;
 import java.time.Duration;
@@ -76,6 +77,7 @@ class AuthIdempotencyIntegrationTest {
   @Autowired private AuthRateLimitConfig rateLimitConfig;
   @Autowired private StringRedisTemplate stringRedisTemplate;
   @Autowired private AccessTokenCodec accessTokenCodec;
+  @Autowired private TokenValidator tokenValidator;
   @Autowired private TrustedDeviceManager trustedDeviceManager;
 
   @BeforeEach
@@ -304,7 +306,7 @@ class AuthIdempotencyIntegrationTest {
   }
 
   @Test
-  void resetPasswordRevokesExistingRefreshTokens() throws Exception {
+  void resetPasswordRevokesRefreshTokensButKeepsIssuedAccessTokenUntilExpiry() throws Exception {
     UserEntity user = buildUser(TEST_EMAIL_LAURA, TEST_USERNAME_LAURA, null);
     user.setPassword(passwordEncoder.encode(TEST_PASSWORD_VALID));
     user.setVerified(true);
@@ -312,6 +314,7 @@ class AuthIdempotencyIntegrationTest {
     refreshTokenRepository.save(
         buildRefreshToken(
             TEST_REFRESH_TOKEN_EXISTING, savedUser, Instant.now().plusSeconds(3600), false));
+    AuthTokenDto accessToken = accessTokenCodec.generateToken(savedUser, AccessTokenType.ACCESS);
     AuthTokenDto recoveryToken =
         accessTokenCodec.generateToken(savedUser, AccessTokenType.FORGOT_PASSWORD);
     stringRedisTemplate
@@ -330,6 +333,9 @@ class AuthIdempotencyIntegrationTest {
             TEST_PASSWORD_NEW_VALID,
             TEST_PASSWORD_NEW_VALID));
 
+    assertEquals(
+        savedUser.getId(),
+        tokenValidator.validateAndExtractUserId("Bearer " + accessToken.token()));
     refresh(mockMvc, objectMapper, TEST_REFRESH_TOKEN_EXISTING)
         .andExpect(status().isUnauthorized());
   }

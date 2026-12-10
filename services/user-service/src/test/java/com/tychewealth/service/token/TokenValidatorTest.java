@@ -37,7 +37,7 @@ class TokenValidatorTest {
   }
 
   @Test
-  void validateAndExtractUserIdReturnsParsedUserIdWhenTokenIsNotRevoked() {
+  void validateAndExtractUserIdAcceptsNonRevokedTokenWithoutActiveState() {
     when(tokenStateStore.extractBearerToken(TEST_BEARER_ACCESS_TOKEN))
         .thenReturn(TEST_ACCESS_TOKEN);
     when(accessTokenCodec.parseAccessToken(TEST_ACCESS_TOKEN))
