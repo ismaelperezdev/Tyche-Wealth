@@ -36,7 +36,7 @@ public final class TestConstants {
   public static final long TEST_USER_ID = 42L;
   public static final String TEST_JWT_SECRET =
       "0123456789012345678901234567890123456789012345678901234567890123";
-  public static final long TEST_ACCESS_TOKEN_TTL_SECONDS = 900L;
+  public static final long TEST_ACCESS_TOKEN_TTL_SECONDS = 300L;
   public static final long TEST_VERIFY_EMAIL_TOKEN_TTL_SECONDS = 86400L;
   public static final long TEST_VERIFY_LOGIN_DEVICE_TOKEN_TTL_SECONDS = 1800L;
   public static final long TEST_FORGOT_PASSWORD_TOKEN_TTL_SECONDS = 3600L;

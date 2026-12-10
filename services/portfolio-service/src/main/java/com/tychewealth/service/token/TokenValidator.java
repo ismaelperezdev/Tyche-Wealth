@@ -32,9 +32,7 @@ public class TokenValidator {
   public Long validateAndExtractUserId(String authorizationHeader) {
     String token = tokenStateSupport.extractBearerToken(authorizationHeader);
     AccessTokenSupport.ParsedAccessToken parsedToken = accessTokenSupport.parseAccessToken(token);
-    if (tokenStateSupport.isAccessTokenRevoked(redisTemplate, parsedToken.tokenId())
-        || !tokenStateSupport.isActiveAccessToken(
-            redisTemplate, parsedToken.userId(), parsedToken.tokenId())) {
+    if (tokenStateSupport.isAccessTokenRevoked(redisTemplate, parsedToken.tokenId())) {
       log.warn(REQUEST_CONFLICT, AUTH, ACCESS_TOKEN_ACTION, INVALID_ACCESS_TOKEN_MESSAGE);
       throw Utils.unauthorized();
     }

@@ -88,37 +88,6 @@ class TokenStateSupportTest {
   }
 
   @Test
-  void isActiveAccessTokenRejectsTokenWhenNoActiveJtiIsStored() {
-    when(valueOperations.get(tokenStateSupport.buildActiveAccessTokenKey(TEST_USER_ID)))
-        .thenReturn(null);
-
-    assertFalse(
-        tokenStateSupport.isActiveAccessToken(
-            redisTemplate, authMetrics, TEST_USER_ID, TEST_ACCESS_TOKEN_JTI));
-  }
-
-  @Test
-  void isActiveAccessTokenRejectsJtiDifferentFromStoredValue() {
-    when(valueOperations.get(tokenStateSupport.buildActiveAccessTokenKey(TEST_USER_ID)))
-        .thenReturn("another-jti");
-
-    assertFalse(
-        tokenStateSupport.isActiveAccessToken(
-            redisTemplate, authMetrics, TEST_USER_ID, TEST_ACCESS_TOKEN_JTI));
-  }
-
-  @Test
-  void isActiveAccessTokenFailsClosedWhenRedisThrows() {
-    when(valueOperations.get(tokenStateSupport.buildActiveAccessTokenKey(TEST_USER_ID)))
-        .thenThrow(new IllegalStateException(TEST_RATE_LIMIT_STORE_UNAVAILABLE));
-
-    assertFalse(
-        tokenStateSupport.isActiveAccessToken(
-            redisTemplate, authMetrics, TEST_USER_ID, TEST_ACCESS_TOKEN_JTI));
-    assertEquals(1.0, meterRegistry.get(METRIC_AUTH_TOKEN_STATE_UNAVAILABLE).counter().count());
-  }
-
-  @Test
   void extractBearerTokenRejectsInvalidHeaders() {
     assertThrows(
         AuthException.class, () -> tokenStateSupport.extractBearerToken(TEST_ACCESS_TOKEN));

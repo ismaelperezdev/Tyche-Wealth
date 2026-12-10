@@ -19,6 +19,10 @@ import com.tychewealth.enums.AccessTokenType;
 import com.tychewealth.error.exception.AuthException;
 import com.tychewealth.service.token.support.AccessTokenSupport;
 import com.tychewealth.testdata.EntityBuilder;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jwts;
+import java.time.Instant;
+import java.util.Date;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -122,6 +126,33 @@ class AccessTokenCodecTest {
 
     assertTrue(accessToken.jti() != null && !accessToken.jti().isBlank());
     assertEquals(accessToken.jti(), accessTokenCodec.extractTokenId(accessToken.token()));
+  }
+
+  @Test
+  void generateAccessTokenUsesFiveMinuteLifetimeInResponseAndJwt() {
+    AuthTokenDto token = accessTokenCodec.generateToken(buildUser(), AccessTokenType.ACCESS);
+    Claims claims = new AccessTokenSupport(TEST_JWT_SECRET).parseValidatedClaims(token.token());
+
+    assertEquals(300L, token.expiresIn());
+    assertEquals(
+        300L,
+        claims.getExpiration().toInstant().getEpochSecond()
+            - claims.getIssuedAt().toInstant().getEpochSecond());
+  }
+
+  @Test
+  void parseAccessTokenRejectsExpiredToken() {
+    Instant now = Instant.now();
+    String expiredToken =
+        Jwts.builder()
+            .subject(String.valueOf(TEST_USER_ID))
+            .id("expired-jti")
+            .issuedAt(Date.from(now.minusSeconds(301)))
+            .expiration(Date.from(now.minusSeconds(1)))
+            .signWith(new AccessTokenSupport(TEST_JWT_SECRET).signingKey(), Jwts.SIG.HS256)
+            .compact();
+
+    assertThrows(AuthException.class, () -> accessTokenCodec.parseAccessToken(expiredToken));
   }
 
   private UserEntity buildUser() {

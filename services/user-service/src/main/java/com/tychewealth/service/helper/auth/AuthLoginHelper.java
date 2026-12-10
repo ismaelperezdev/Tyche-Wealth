@@ -19,7 +19,6 @@ import com.tychewealth.ratelimit.RateLimitStore;
 import com.tychewealth.service.AuthLoginResult;
 import com.tychewealth.service.email.AuthEmailFactory;
 import com.tychewealth.service.token.AccessTokenCodec;
-import com.tychewealth.service.token.TokenStateStore;
 import com.tychewealth.service.trusteddevice.TrustedDeviceManager;
 import java.time.Duration;
 import java.util.Optional;
@@ -44,7 +43,6 @@ public class AuthLoginHelper {
   private static final Duration LOGIN_DEVICE_EMAIL_COOLDOWN = Duration.ofDays(1);
 
   private final AccessTokenCodec accessTokenCodec;
-  private final TokenStateStore tokenStateStore;
   private final AuthRefreshTokenHelper refreshTokenHelper;
   private final TrustedDeviceManager trustedDeviceManager;
   private final AuthEmailFactory authEmailFactory;
@@ -65,8 +63,6 @@ public class AuthLoginHelper {
     refreshTokenHelper.revokeActiveTokensByUserId(user.getId());
     AuthRefreshTokenHelper.LinkedRefreshToken refreshToken =
         refreshTokenHelper.saveToken(user, tokenPayload.jti(), LogConstants.LOGIN_ACTION);
-    tokenStateStore.setActiveAccessToken(
-        user.getId(), tokenPayload.jti(), accessTokenCodec.extractExpiration(tokenPayload.token()));
     authMetrics.incrementMetric(AuthMetricEnum.LOGIN_SUCCESS);
 
     log.info(

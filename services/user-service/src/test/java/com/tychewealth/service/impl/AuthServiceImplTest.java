@@ -250,8 +250,6 @@ class AuthServiceImplTest {
     when(authRefreshTokenHelper.validateRefreshToken(TEST_REFRESH_TOKEN_EXISTING))
         .thenReturn(currentRefreshToken);
     when(accessTokenCodec.generateToken(user, AccessTokenType.ACCESS)).thenReturn(accessToken);
-    when(accessTokenCodec.extractExpiration(TEST_ACCESS_TOKEN))
-        .thenReturn(TEST_VERIFICATION_TOKEN_EXPIRES_AT);
     when(authRefreshTokenHelper.saveToken(user, TEST_ACCESS_TOKEN_JTI, REFRESH_TOKEN_ACTION))
         .thenReturn(newRefreshToken);
 
@@ -259,9 +257,6 @@ class AuthServiceImplTest {
 
     verify(tokenValidator).validateRefreshTokenRequest(requestDto);
     verify(tokenStateStore).unlinkRefreshToken(TEST_REFRESH_TOKEN_EXISTING);
-    verify(tokenStateStore)
-        .setActiveAccessToken(
-            TEST_USER_ID, TEST_ACCESS_TOKEN_JTI, TEST_VERIFICATION_TOKEN_EXPIRES_AT);
     assertEquals(TOKEN_TYPE_BEARER, result.getTokenType());
     assertEquals(TEST_ACCESS_TOKEN, result.getAccessToken());
     assertEquals(TEST_ACCESS_TOKEN_TTL_SECONDS, result.getExpiresIn());

@@ -7,17 +7,14 @@ import static com.tychewealth.constants.TestConstants.TEST_BEARER_ACCESS_TOKEN;
 import static com.tychewealth.constants.TestConstants.TEST_RATE_LIMIT_STORE_UNAVAILABLE;
 import static com.tychewealth.constants.TestConstants.TEST_REFRESH_TOKEN_EXISTING;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.tychewealth.error.exception.AuthException;
 import com.tychewealth.monitoring.AuthMetrics;
 import com.tychewealth.service.token.support.TokenStateSupport;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -91,88 +88,6 @@ class TokenStateStoreTest {
     tokenStateStore.revokeAccessToken(TEST_ACCESS_TOKEN_JTI, Instant.now().minusSeconds(5));
 
     verify(redisTemplate, never()).opsForValue();
-  }
-
-  @Test
-  void setActiveAccessTokenStoresJtiWithoutExpiringTheState() {
-    ValueOperations<String, String> valueOperations = mock(ValueOperations.class);
-    when(redisTemplate.opsForValue()).thenReturn(valueOperations);
-    Instant expiresAt = Instant.now().plusSeconds(60);
-
-    tokenStateStore.setActiveAccessToken(42L, TEST_ACCESS_TOKEN_JTI, expiresAt);
-
-    verify(valueOperations)
-        .set(tokenStateSupport.buildActiveAccessTokenKey(42L), TEST_ACCESS_TOKEN_JTI);
-  }
-
-  @Test
-  void setActiveAccessTokenWritesOnlyAfterTransactionCommit() {
-    ValueOperations<String, String> valueOperations = mock(ValueOperations.class);
-    when(redisTemplate.opsForValue()).thenReturn(valueOperations);
-    TransactionSynchronizationManager.initSynchronization();
-
-    tokenStateStore.setActiveAccessToken(42L, TEST_ACCESS_TOKEN_JTI, Instant.now().plusSeconds(60));
-
-    verify(valueOperations, never())
-        .set(tokenStateSupport.buildActiveAccessTokenKey(42L), TEST_ACCESS_TOKEN_JTI);
-    TransactionSynchronizationManager.getSynchronizations()
-        .forEach(TransactionSynchronization::afterCommit);
-
-    verify(valueOperations)
-        .set(tokenStateSupport.buildActiveAccessTokenKey(42L), TEST_ACCESS_TOKEN_JTI);
-  }
-
-  @Test
-  void setActiveAccessTokenDoesNotWriteWhenCommitOutcomeIsUnknown() {
-    TransactionSynchronizationManager.initSynchronization();
-
-    tokenStateStore.setActiveAccessToken(42L, TEST_ACCESS_TOKEN_JTI, Instant.now().plusSeconds(60));
-    TransactionSynchronizationManager.getSynchronizations().stream()
-        .forEach(
-            synchronization ->
-                synchronization.afterCompletion(TransactionSynchronization.STATUS_UNKNOWN));
-
-    verify(redisTemplate, never()).opsForValue();
-  }
-
-  @Test
-  void setActiveAccessTokenFailsRequestIfRedisFailsAfterCommit() {
-    ValueOperations<String, String> valueOperations = mock(ValueOperations.class);
-    when(redisTemplate.opsForValue()).thenReturn(valueOperations);
-    doThrow(new IllegalStateException(TEST_RATE_LIMIT_STORE_UNAVAILABLE))
-        .when(valueOperations)
-        .set(tokenStateSupport.buildActiveAccessTokenKey(42L), TEST_ACCESS_TOKEN_JTI);
-    TransactionSynchronizationManager.initSynchronization();
-    tokenStateStore.setActiveAccessToken(42L, TEST_ACCESS_TOKEN_JTI, Instant.now().plusSeconds(60));
-
-    assertThrows(
-        AuthException.class,
-        () ->
-            TransactionSynchronizationManager.getSynchronizations()
-                .forEach(TransactionSynchronization::afterCommit));
-    assertEquals(1.0, meterRegistry.get(METRIC_AUTH_TOKEN_STATE_UNAVAILABLE).counter().count());
-  }
-
-  @Test
-  void isActiveAccessTokenReturnsTrueWhenJtiMatchesStoredValue() {
-    ValueOperations<String, String> valueOperations = mock(ValueOperations.class);
-    when(redisTemplate.opsForValue()).thenReturn(valueOperations);
-    when(valueOperations.get(tokenStateSupport.buildActiveAccessTokenKey(42L)))
-        .thenReturn(TEST_ACCESS_TOKEN_JTI);
-
-    boolean active = tokenStateStore.isActiveAccessToken(42L, TEST_ACCESS_TOKEN_JTI);
-
-    assertTrue(active);
-  }
-
-  @Test
-  void invalidateActiveAccessTokenStoresPersistentRevocationMarker() {
-    ValueOperations<String, String> valueOperations = mock(ValueOperations.class);
-    when(redisTemplate.opsForValue()).thenReturn(valueOperations);
-
-    tokenStateStore.invalidateActiveAccessToken(42L);
-
-    verify(valueOperations).set(tokenStateSupport.buildActiveAccessTokenKey(42L), "revoked");
   }
 
   @Test

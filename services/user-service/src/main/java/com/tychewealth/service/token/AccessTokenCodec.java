@@ -50,7 +50,7 @@ public class AccessTokenCodec {
 
   public AccessTokenCodec(
       AccessTokenSupport accessTokenSupport,
-      @Value("${app.auth.jwt.access-token-ttl-seconds:900}") long accessTokenTtlSeconds,
+      @Value("${app.auth.jwt.access-token-ttl-seconds:300}") long accessTokenTtlSeconds,
       @Value("${app.auth.jwt.verify-email-token-ttl-seconds:86400}")
           long verifyEmailTokenTtlSeconds,
       @Value("${app.auth.jwt.verify-login-device-token-ttl-seconds:86400}")

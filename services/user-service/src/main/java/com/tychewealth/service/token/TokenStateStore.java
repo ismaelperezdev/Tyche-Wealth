@@ -1,8 +1,6 @@
 package com.tychewealth.service.token;
 
 import com.tychewealth.enums.AuthMetricEnum;
-import com.tychewealth.error.exception.AuthException;
-import com.tychewealth.error.handler.ErrorDefinition;
 import com.tychewealth.monitoring.AuthMetrics;
 import com.tychewealth.service.token.support.TokenStateSupport;
 import java.time.Duration;
@@ -10,7 +8,6 @@ import java.time.Instant;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -56,41 +53,6 @@ public class TokenStateStore {
 
   public boolean isAccessTokenRevoked(String tokenId) {
     return tokenStateSupport.isAccessTokenRevoked(redisTemplate, authMetrics, tokenId);
-  }
-
-  public void setActiveAccessToken(Long userId, String tokenId, Instant expiresAt) {
-    Duration ttl = Duration.between(Instant.now(), expiresAt);
-    if (ttl.isZero() || ttl.isNegative()) {
-      return;
-    }
-
-    String key = tokenStateSupport.buildActiveAccessTokenKey(userId);
-    if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-      redisTemplate.opsForValue().set(key, tokenId);
-      return;
-    }
-
-    TransactionSynchronizationManager.registerSynchronization(
-        new TransactionSynchronization() {
-          @Override
-          public void afterCommit() {
-            try {
-              redisTemplate.opsForValue().set(key, tokenId);
-            } catch (RuntimeException ex) {
-              authMetrics.incrementMetric(AuthMetricEnum.TOKEN_STATE_UNAVAILABLE);
-              throw new AuthException(
-                  ErrorDefinition.GENERIC_INTERNAL_ERROR, null, HttpStatus.SERVICE_UNAVAILABLE);
-            }
-          }
-        });
-  }
-
-  public boolean isActiveAccessToken(Long userId, String tokenId) {
-    return tokenStateSupport.isActiveAccessToken(redisTemplate, authMetrics, userId, tokenId);
-  }
-
-  public void invalidateActiveAccessToken(Long userId) {
-    redisTemplate.opsForValue().set(tokenStateSupport.buildActiveAccessTokenKey(userId), "revoked");
   }
 
   public void linkRefreshTokenToAccessToken(
