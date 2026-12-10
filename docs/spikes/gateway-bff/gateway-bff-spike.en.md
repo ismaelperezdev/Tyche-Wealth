@@ -192,11 +192,6 @@ Suggested path: `services/gateway-bff/src/main/java/com/tychewealth/service/`
 
 Coordinate login, session validation, refresh, expiration, and logout. Store the identity and required Tyche tokens in memory. No interchangeable storage layer or distributed coordination is needed for one instance.
 
-**HTTP service clients**
-Suggested path: `services/gateway-bff/src/main/java/com/tychewealth/client/`
-
-Concrete `RestClient` clients call User Service and Portfolio, attach bearer tokens as appropriate, and apply configured timeouts. Avoid interfaces with one implementation unless a real structural need appears.
-
 **Client IP resolution and forwarding**
 
 The BFF obtains the client IP from the incoming connection and sets the internal header when calling User Service. User Service's rate-limit resolver uses that header only from a trusted BFF.
@@ -217,28 +212,30 @@ The BFF obtains the client IP from the incoming connection and sets the internal
 
 Open implementation decisions will be resolved in the story listed below, before writing the corresponding code. The spike intentionally does not choose among the marked alternatives in advance.
 
-1. **BFF-01 — Bootstrap and downstream contracts:** add the Maven module, local destinations, HTTP clients, static allowlist, and per-operation timeouts. Refine which User Service and Portfolio operations belong to each frontend flow.
-2. **BFF-02 — Client IP and User Service rate limits:** obtain the IP at the BFF and forward it in an internal header; configure the existing resolver and test that browser-supplied headers are not trusted. Decide how the trusted BFF is identified in local development.
-3. **BFF-03 — Browser session and security:** choose Spring Security with `HttpSession` or a concrete alternative; define the session cookie, session-fixation protection, CSRF strategy, absolute/idle expiration, and in-memory session limits. Resolve these before implementing login.
-4. **BFF-04 — Authentication lifecycle:** implement login, per-session serialized refresh, logout, and `trusted_device` propagation. Confirm what happens to a backend refresh token when an in-memory session expires or is lost.
-5. **BFF-05 — Safe service integration:** define downstream error translation and timeout/failure behavior without exposing internal details; add a correlation ID and propagate it to User Service and Portfolio without logging credentials or tokens.
-6. **BFF-06 — User Service account flows:** implement registration, verification, verification resend, password recovery/reset, and the planned profile/account operations.
-7. **BFF-07 — Portfolio reads:** refine and expose the planned reads, such as portfolios, valuation, and market data.
-8. **BFF-08 — Portfolio writes and imports:** refine and expose portfolio/asset creation and updates, file import, and import-result retrieval, preserving payload limits and appropriate timeouts.
-9. **BFF-09 — Frontend integration by flow:** switch each flow to the BFF and test it end to end; never return Tyche tokens to JavaScript.
-10. **Production, outside MVP:** configure the VPS, Cloudflare/WAF, TLS, origin firewall, and actual proxy chain when preparing deployment.
+1. **BFF-01 — BFF bootstrap:** add the Maven module and prepare the Spring Boot MVC service without implementing downstream operations yet.
+2. **BFF-02 — HTTP client modules:** create independent modules under `clients/` for User Service and Portfolio and include them in the reactor. Define the required contracts and implement concrete `RestClient` clients for the approved downstream operations, attaching bearer tokens as appropriate and configuring destinations and per-operation timeouts. The BFF will depend on these modules; avoid interfaces with one implementation unless a real structural need appears.
+3. **BFF-03 — Client IP and User Service rate limits:** obtain the IP at the BFF and forward it in an internal header; configure the existing resolver and test that browser-supplied headers are not trusted. Decide how the trusted BFF is identified in local development.
+4. **BFF-04 — Browser session and security:** choose Spring Security with `HttpSession` or a concrete alternative; define the session cookie, session-fixation protection, CSRF strategy, absolute/idle expiration, and in-memory session limits. Resolve these before implementing login.
+5. **BFF-05 — Authentication lifecycle:** implement login, per-session serialized refresh, logout, and `trusted_device` propagation. Confirm what happens to a backend refresh token when an in-memory session expires or is lost.
+6. **BFF-06 — Safe service integration:** define downstream error translation and timeout/failure behavior without exposing internal details; add a correlation ID and propagate it to User Service and Portfolio without logging credentials or tokens.
+7. **BFF-07 — User Service account flows:** implement registration, verification, verification resend, password recovery/reset, and the planned profile/account operations.
+8. **BFF-08 — Portfolio reads:** refine and expose the planned reads, such as portfolios, valuation, and market data; define the allowlist for these routes and the downstream operations they require.
+9. **BFF-09 — Portfolio writes and imports:** refine and expose portfolio/asset creation and updates, file import, and import-result retrieval, preserving payload limits and appropriate timeouts; define the allowlist for these routes.
+10. **BFF-10 — Frontend integration by flow:** switch each flow to the BFF and test it end to end; never return Tyche tokens to JavaScript.
+11. **Production, outside MVP:** configure the VPS, Cloudflare/WAF, TLS, origin firewall, and actual proxy chain when preparing deployment.
 
 ## Open Questions
 
 The following questions are intentionally left open for resolution in the indicated stories:
 
-- **BFF-01 / BFF-06 / BFF-07 / BFF-08 — Initial allowlist:** which exact operations each frontend flow/screen needs. Refine this per story rather than copying APIs the UI will not use.
-- **BFF-02 — Trusted client IP source:** how to restrict/identify the BFF sender in the local environment. The policy must not trust browser-controlled headers.
-- **BFF-03 — Session technology:** whether to use Spring Security with `HttpSession` or an alternative. In-memory storage and one instance are decided; the concrete session mechanism is not.
-- **BFF-03 — Cookie and session fixation:** exact session-cookie attributes and session-ID rotation behavior at login.
-- **BFF-03 — CSRF:** mechanism and frontend-to-BFF contract for sending the CSRF token.
-- **BFF-03 — Lifetime and memory:** absolute/idle TTL and whether a per-user session limit is sufficient or an explicit global cap is needed.
-- **BFF-04 — Session end and backend refresh token:** what to do with a refresh token that remains active after the BFF session expires or is lost during restart. It may remain active until its TTL (24 hours by default) or a subsequent login.
-- **BFF-05 — Error contract and correlation:** public status/body for downstream failures and correlation-ID format. Internal bodies and stack traces must not be exposed.
+- **BFF-02 — Initial downstream operations:** which User Service and Portfolio operations the initial frontend flows need, so client contracts stay limited to what is required.
+- **BFF-06 / BFF-07 / BFF-08 / BFF-09 — Allowlist:** which exact routes and operations each frontend flow/screen needs. Refine this per story rather than copying APIs the UI will not use.
+- **BFF-03 — Trusted client IP source:** how to restrict/identify the BFF sender in the local environment. The policy must not trust browser-controlled headers.
+- **BFF-04 — Session technology:** whether to use Spring Security with `HttpSession` or an alternative. In-memory storage and one instance are decided; the concrete session mechanism is not.
+- **BFF-04 — Cookie and session fixation:** exact session-cookie attributes and session-ID rotation behavior at login.
+- **BFF-04 — CSRF:** mechanism and frontend-to-BFF contract for sending the CSRF token.
+- **BFF-04 — Lifetime and memory:** absolute/idle TTL and whether a per-user session limit is sufficient or an explicit global cap is needed.
+- **BFF-05 — Session end and backend refresh token:** what to do with a refresh token that remains active after the BFF session expires or is lost during restart. It may remain active until its TTL (24 hours by default) or a subsequent login.
+- **BFF-06 — Error contract and correlation:** public status/body for downstream failures and correlation-ID format. Internal bodies and stack traces must not be exposed.
 
 VPS, Cloudflare/WAF, and trust in external proxies are explicitly deferred until production and do not block local BFF development.
