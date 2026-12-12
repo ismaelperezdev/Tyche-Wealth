@@ -30,9 +30,9 @@ The frontend calls User Service directly through `frontend/src/features/auth/api
 - The BFF introduces cookie-based browser sessions, unlike the stateless authentication of the microservices. It must validate sessions on protected routes and apply CSRF protection to mutating operations.
 - Sessions will be stored in memory. Restarting the BFF will close sessions; this is accepted. The initial deployment is one instance and requires no distributed coordination.
 - `AuthLoginHelper.login()` revokes previously active refresh tokens for the user. The BFF cannot offer independently renewable sessions per device without a separate User Service change.
-- `RateLimitInterceptorConfig` (`services/user-service/src/main/java/com/tychewealth/ratelimit/support/RateLimitInterceptorConfig.java`) defaults to `HttpServletRequest.getRemoteAddr()`. With the BFF in front, User Service will see the BFF's IP. It already accepts an explicit `clientKeyResolver`; use it to read the forwarded IP only when the request comes from a trusted BFF.
+- User Service rate limiting defaults to `HttpServletRequest.getRemoteAddr()`. With the BFF in front, User Service will see the BFF's IP. The resolver trusts the forwarded IP only when the request includes the configured internal BFF secret; otherwise it ignores the forwarded IP and uses `getRemoteAddr()`.
 - Do not accept client IP from an arbitrary browser-supplied header. The BFF obtains it from the incoming connection and sets/overwrites an internal header when calling User Service. No frontend changes are needed.
-- The local mechanism for restricting who may use that header remains to be determined. Cloudflare/VPS proxy trust will be configured later, for production.
+- In local development, the BFF and User Service use a shared internal secret configured outside the source code. IP resolution behind Cloudflare/VPS and the trusted proxy chain will be configured later, for production.
 - Portfolio uses the authenticated `userId` for rate limits on protected routes. Forwarded IP is primarily relevant to User Service's IP-based limits.
 - `libraries/redis-support` provides `RateLimitStore` and `RedisRateLimitStore`, but not session storage. Redis-backed sessions would require Spring Session Redis or another solution and are a future option, not an MVP requirement.
 - Portfolio limits imported files to 3 MiB (`app.asset.import.validation.max-file-size-bytes`). The BFF must preserve that limit and configure operation-appropriate timeouts, especially for imports.
@@ -148,7 +148,7 @@ Apply a global IP limit in the BFF in addition to the services' existing per-ope
 
 Create one **Spring Boot MVC Gateway/BFF**, with one instance and in-memory sessions. It exposes a static allowlist of planned frontend operations; there will be no generic proxy or dynamic routing.
 
-The BFF authenticates browser sessions and keeps Tyche tokens out of JavaScript. User Service continues validating credentials and account operations; Portfolio continues validating identity and resource authorization. The BFF forwards to User Service the client IP obtained from the incoming connection through an internal header set server-side; the service trusts it only when the request comes from the BFF.
+The BFF authenticates browser sessions and keeps Tyche tokens out of JavaScript. User Service continues validating credentials and account operations; Portfolio continues validating identity and resource authorization. The BFF forwards to User Service the client IP obtained from the incoming connection through an internal header set server-side. In local development, User Service trusts it only when the configured internal BFF secret is also present. If the credential is missing or does not match, User Service ignores the forwarded IP and uses `getRemoteAddr()`.
 
 MVC is selected because the current need is a frontend facade with sessions and explicit calls, not dynamic routing. In-memory sessions are selected because restart logout is acceptable and multiple instances are not required. Redis remains an evolution if surviving restarts becomes necessary.
 
@@ -158,15 +158,15 @@ No global rate limiter will be added to the BFF. Per-operation limits remain in 
 
 #### Existing Classes to Modify
 
-**`AuthRateLimitSupport`**
-Path: `services/user-service/src/main/java/com/tychewealth/ratelimit/support/AuthRateLimitSupport.java`
+**`AuthRateLimitConfig`**
+Path: `services/user-service/src/main/java/com/tychewealth/config/AuthRateLimitConfig.java`
 
-It currently builds authentication interceptors using the default IP resolver. It must wire a safe `clientKeyResolver` that uses the forwarded IP only from a trusted BFF.
+It registers the rate-limit interceptor and wires the trusted client-IP resolver as its client-key resolver.
 
-**`RateLimitInterceptorConfig`**
-Path: `services/user-service/src/main/java/com/tychewealth/ratelimit/support/RateLimitInterceptorConfig.java`
+**`TrustedClientIpResolver`**
+Path: `services/user-service/src/main/java/com/tychewealth/security/support/TrustedClientIpResolver.java`
 
-It already accepts an explicit `clientKeyResolver` in addition to the default resolver based on `getRemoteAddr()`. Reuse this extension point.
+It accepts the forwarded client IP only when the request presents the configured shared secret; otherwise it falls back to `getRemoteAddr()`.
 
 **`authApi.ts` and `LoginPage.tsx`**
 Paths: `frontend/src/features/auth/api/authApi.ts`, `frontend/src/pages/login/LoginPage.tsx`
@@ -194,7 +194,7 @@ Coordinate login, session validation, refresh, expiration, and logout. Store the
 
 **Client IP resolution and forwarding**
 
-The BFF obtains the client IP from the incoming connection and sets the internal header when calling User Service. User Service's rate-limit resolver uses that header only from a trusted BFF.
+The BFF obtains the client IP from the incoming connection and sets or overwrites the internal header when calling User Service. In local development, User Service's rate-limit resolver trusts that header only when the configured internal secret is valid; otherwise it uses `getRemoteAddr()`. The actual external proxy chain will be configured in production.
 
 #### Component Interaction and Flow
 
@@ -204,7 +204,7 @@ The BFF obtains the client IP from the incoming connection and sets the internal
 4. Each protected route validates the session. Mutating operations require CSRF protection.
 5. The BFF calls User Service or Portfolio with the bearer token. If access-token refresh is needed, it serializes refresh per session and updates the session before releasing concurrent requests.
 6. Services continue token validation, and Portfolio retains ownership checks.
-7. For IP-limited User Service routes, the BFF sets client IP in an internal header; User Service uses it only from a trusted sender.
+7. For IP-limited User Service routes, the BFF sets client IP in an internal header; User Service uses it only when the request presents the valid internal BFF secret.
 8. The BFF forwards `trusted_device` during login and returns verification `Set-Cookie` responses to the browser.
 9. At logout, the BFF sends both refresh and access tokens, invalidates the local session, and expires only its own session cookie, even if User Service is unavailable. It does not remove or expire `trusted_device`, which identifies a recognized device.
 
@@ -214,7 +214,7 @@ Open implementation decisions will be resolved in the story listed below, before
 
 1. **BFF-01 — BFF bootstrap:** add the Maven module and prepare the Spring Boot MVC service without implementing downstream operations yet.
 2. **BFF-02 — HTTP client modules:** create independent modules under `clients/` for User Service and Portfolio and include them in the reactor. Define the required contracts and implement concrete `RestClient` clients for the approved downstream operations, attaching bearer tokens as appropriate and configuring destinations and per-operation timeouts. The BFF will depend on these modules; avoid interfaces with one implementation unless a real structural need appears.
-3. **BFF-03 — Client IP and User Service rate limits:** obtain the IP at the BFF and forward it in an internal header; configure the existing resolver and test that browser-supplied headers are not trusted. Decide how the trusted BFF is identified in local development.
+3. **BFF-03 — Client IP and User Service rate limits:** obtain the IP at the BFF and forward it in an internal header; configure the existing resolver and test that browser-supplied headers are not trusted. In local development, identify the BFF with an internal secret configured outside the source code.
 4. **BFF-04 — Browser session and security:** choose Spring Security with `HttpSession` or a concrete alternative; define the session cookie, session-fixation protection, CSRF strategy, absolute/idle expiration, and in-memory session limits. Resolve these before implementing login.
 5. **BFF-05 — Authentication lifecycle:** implement login, per-session serialized refresh, logout, and `trusted_device` propagation. Confirm what happens to a backend refresh token when an in-memory session expires or is lost.
 6. **BFF-06 — Safe service integration:** define downstream error translation and timeout/failure behavior without exposing internal details; add a correlation ID and propagate it to User Service and Portfolio without logging credentials or tokens.
@@ -230,7 +230,6 @@ The following questions are intentionally left open for resolution in the indica
 
 - **BFF-02 — Initial downstream operations:** which User Service and Portfolio operations the initial frontend flows need, so client contracts stay limited to what is required.
 - **BFF-06 / BFF-07 / BFF-08 / BFF-09 — Allowlist:** which exact routes and operations each frontend flow/screen needs. Refine this per story rather than copying APIs the UI will not use.
-- **BFF-03 — Trusted client IP source:** how to restrict/identify the BFF sender in the local environment. The policy must not trust browser-controlled headers.
 - **BFF-04 — Session technology:** whether to use Spring Security with `HttpSession` or an alternative. In-memory storage and one instance are decided; the concrete session mechanism is not.
 - **BFF-04 — Cookie and session fixation:** exact session-cookie attributes and session-ID rotation behavior at login.
 - **BFF-04 — CSRF:** mechanism and frontend-to-BFF contract for sending the CSRF token.
@@ -239,3 +238,5 @@ The following questions are intentionally left open for resolution in the indica
 - **BFF-06 — Error contract and correlation:** public status/body for downstream failures and correlation-ID format. Internal bodies and stack traces must not be exposed.
 
 VPS, Cloudflare/WAF, and trust in external proxies are explicitly deferred until production and do not block local BFF development.
+
+As a future improvement outside BFF-03, consider a more permissive fallback rate-limit quota for requests that include forwarded-IP metadata without a valid BFF credential. The forwarded IP would still be ignored, and the current `getRemoteAddr()` fallback could group all requests arriving through the BFF. The quota and its scope should be decided using traffic data; this is not part of the current implementation and does not change existing quotas.

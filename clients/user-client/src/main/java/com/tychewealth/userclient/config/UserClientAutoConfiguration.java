@@ -2,6 +2,7 @@ package com.tychewealth.userclient.config;
 
 import com.tychewealth.userclient.UserClient;
 import java.net.http.HttpClient;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -21,14 +22,18 @@ public class UserClientAutoConfiguration {
 
   @Bean
   @ConditionalOnMissingBean
-  UserClient userClient(RestClient.Builder restClientBuilder, UserClientProperties properties) {
+  UserClient userClient(
+      RestClient.Builder restClientBuilder,
+      UserClientProperties properties,
+      ObjectProvider<UserClientRestClientCustomizer> customizers) {
     HttpClient httpClient =
         HttpClient.newBuilder().connectTimeout(properties.connectTimeout()).build();
     JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
     requestFactory.setReadTimeout(properties.readTimeout());
 
-    RestClient restClient =
-        restClientBuilder.baseUrl(properties.baseUrl()).requestFactory(requestFactory).build();
+    restClientBuilder.baseUrl(properties.baseUrl()).requestFactory(requestFactory);
+    customizers.orderedStream().forEach(customizer -> customizer.customize(restClientBuilder));
+    RestClient restClient = restClientBuilder.build();
     return new UserClient(restClient);
   }
 }

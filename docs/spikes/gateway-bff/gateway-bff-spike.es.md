@@ -30,9 +30,9 @@ El frontend usa rutas directas a User Service en `frontend/src/features/auth/api
 - El BFF introduce autenticación por cookie de sesión, distinta de la autenticación stateless de los micros. Debe validar la sesión en cada ruta protegida y aplicar CSRF a las operaciones mutables.
 - Las sesiones se guardarán en memoria. Se acepta que un reinicio del BFF cierre las sesiones; la primera versión tendrá una instancia y no requiere coordinación distribuida.
 - `AuthLoginHelper.login()` revoca los refresh tokens activos anteriores del usuario. El BFF no puede proporcionar sesiones renovables independientes por dispositivo sin un cambio separado en User Service.
-- `RateLimitInterceptorConfig` (`services/user-service/src/main/java/com/tychewealth/ratelimit/support/RateLimitInterceptorConfig.java`) usa por defecto `HttpServletRequest.getRemoteAddr()`. Con el BFF delante, User Service verá la IP del BFF. Ya existe un constructor para inyectar un `clientKeyResolver`; se debe usar para tomar la IP reenviada solo cuando la petición proceda de un BFF de confianza.
+- El rate limit de User Service usa por defecto `HttpServletRequest.getRemoteAddr()`. Con el BFF delante, User Service verá la IP del BFF. El resolver solo confiará en la IP reenviada cuando la petición incluya el secreto interno configurado para el BFF; si falta o no coincide, ignorará la IP reenviada y usará `getRemoteAddr()`.
 - La IP no se aceptará desde una cabecera arbitraria del navegador. El BFF la obtendrá de la conexión entrante y establecerá/sobrescribirá una cabecera interna al llamar a User Service. No se requieren cambios en el frontend.
-- La forma local de restringir quién puede usar esa cabecera debe concretarse. La cadena de proxies de Cloudflare/VPS se configurará posteriormente, al preparar producción.
+- En desarrollo local, el BFF y User Service compartirán un secreto interno configurado fuera del código. La resolución de IP detrás de Cloudflare/VPS y la cadena de proxies confiables se configurarán posteriormente, al preparar producción.
 - `Portfolio` usa el `userId` autenticado para el rate limit de sus rutas protegidas. La IP reenviada afecta especialmente a los límites por IP de User Service.
 - `libraries/redis-support` ofrece `RateLimitStore` y `RedisRateLimitStore`, pero no almacenamiento de sesiones. Redis para sesiones requeriría Spring Session Redis u otra solución y queda como evolución, no como requisito del MVP.
 - Portfolio limita los archivos importados a 3 MiB (`app.asset.import.validation.max-file-size-bytes`). El BFF debe conservar el límite y configurar timeouts adecuados por operación, especialmente para importaciones.
@@ -158,15 +158,15 @@ No se añadirá rate limit global en el BFF. Los límites por operación permane
 
 #### Existing Classes to Modify
 
-**`AuthRateLimitSupport`**
-Path: `services/user-service/src/main/java/com/tychewealth/ratelimit/support/AuthRateLimitSupport.java`
+**`AuthRateLimitConfig`**
+Path: `services/user-service/src/main/java/com/tychewealth/config/AuthRateLimitConfig.java`
 
-Actualmente crea los interceptores de autenticación con la resolución de IP por defecto. Debe cablear un `clientKeyResolver` seguro para usar la IP reenviada solo desde el BFF confiable.
+Registra el interceptor de rate limit y conecta el resolver de IP confiable como resolver de la clave del cliente.
 
-**`RateLimitInterceptorConfig`**
-Path: `services/user-service/src/main/java/com/tychewealth/ratelimit/support/RateLimitInterceptorConfig.java`
+**`TrustedClientIpResolver`**
+Path: `services/user-service/src/main/java/com/tychewealth/security/support/TrustedClientIpResolver.java`
 
-Ya permite proporcionar un `clientKeyResolver` explícito, además del resolver por defecto basado en `getRemoteAddr()`. Se reutilizará este punto de extensión.
+Acepta la IP reenviada solo si la petición presenta el secreto compartido configurado; si no, usa `getRemoteAddr()`.
 
 **`authApi.ts` y `LoginPage.tsx`**
 Paths: `frontend/src/features/auth/api/authApi.ts`, `frontend/src/pages/login/LoginPage.tsx`
@@ -194,7 +194,7 @@ Coordinará login, validación de sesión, refresh, expiración y logout. Manten
 
 **Resolución y propagación de IP cliente**
 
-El BFF obtendrá la IP de la conexión entrante y establecerá la cabecera interna al llamar a User Service. La resolución de rate limit en User Service confiará en esa cabecera solo si el emisor es un BFF confiable.
+El BFF obtendrá la IP de la conexión entrante y establecerá o sobrescribirá la cabecera interna al llamar a User Service. En desarrollo local, User Service confiará en esa IP solo si también se presenta el secreto interno configurado para el BFF. Si la credencial falta o no coincide, ignorará la IP reenviada y usará `getRemoteAddr()`. La cadena real de proxies externos se configurará en producción.
 
 #### Component Interaction and Flow
 
@@ -204,7 +204,7 @@ El BFF obtendrá la IP de la conexión entrante y establecerá la cabecera inter
 4. Cada ruta protegida valida la sesión. Las operaciones mutables requieren CSRF.
 5. El BFF llama a User Service o Portfolio con el bearer. Si hace falta renovar el access token, serializa el refresh por sesión y actualiza la sesión antes de liberar peticiones concurrentes.
 6. Los servicios mantienen la validación del token y Portfolio conserva las comprobaciones de propiedad.
-7. Para las rutas de User Service limitadas por IP, el BFF establece la IP cliente en una cabecera interna; User Service solo la usa desde un emisor confiable.
+7. Para las rutas de User Service limitadas por IP, el BFF establece la IP cliente en una cabecera interna; User Service solo la usa si la petición presenta el secreto interno válido del BFF.
 8. El BFF reenvía `trusted_device` durante login y devuelve el `Set-Cookie` de las verificaciones al navegador.
 9. En logout, el BFF envía tanto el refresh como el access token, invalida la sesión local y expira únicamente la cookie de sesión del BFF, aunque User Service no responda. No elimina ni expira `trusted_device`, que identifica un dispositivo reconocido.
 
@@ -214,7 +214,7 @@ Las decisiones de implementación que aún están abiertas se resolverán en la 
 
 1. **BFF-01 — Esqueleto del BFF:** añadir el módulo al reactor Maven y dejar preparado el servicio Spring Boot MVC, sin implementar todavía operaciones downstream.
 2. **BFF-02 — Módulos cliente HTTP:** crear módulos independientes bajo `clients/` para User Service y Portfolio e incluirlos en el reactor. Definir los contratos necesarios e implementar clientes concretos con `RestClient` para las operaciones downstream aprobadas, bearer cuando corresponda y configuración de destinos y timeouts por operación. El BFF dependerá de estos módulos; no se crearán interfaces con una única implementación sin una necesidad estructural.
-3. **BFF-03 — IP cliente y rate limit de User Service:** obtener la IP en el BFF y reenviarla en una cabecera interna; configurar el resolver existente y demostrar con pruebas que no se confía en cabeceras enviadas por el navegador. Definir aquí cómo se reconoce al BFF confiable en desarrollo local.
+3. **BFF-03 — IP cliente y rate limit de User Service:** obtener la IP en el BFF y reenviarla en una cabecera interna; configurar el resolver existente y demostrar con pruebas que no se confía en cabeceras enviadas por el navegador. En desarrollo local, reconocer al BFF mediante un secreto interno configurado fuera del código.
 4. **BFF-04 — Sesión y seguridad del navegador:** elegir entre Spring Security con `HttpSession` y cualquier alternativa concreta; fijar la cookie, protección contra session fixation, estrategia CSRF, expiración absoluta/inactiva y límites de sesiones en memoria. Hacerlo antes de implementar el login.
 5. **BFF-05 — Ciclo de vida de autenticación:** implementar login, refresh serializado por sesión, logout y propagación de `trusted_device`. Confirmar cómo se trata un refresh token backend cuando expira o se pierde una sesión en memoria.
 6. **BFF-06 — Integración segura con servicios:** definir la traducción de errores downstream y la política para fallos/timeouts sin filtrar información interna; añadir un correlation ID y propagarlo a User Service y Portfolio sin registrar credenciales ni tokens.
@@ -230,7 +230,6 @@ Las siguientes preguntas se dejan abiertas intencionadamente para resolverlas du
 
 - **BFF-02 — Operaciones downstream iniciales:** qué operaciones de User Service y Portfolio necesitan los flujos frontend iniciales, para limitar los contratos de los clientes a lo necesario.
 - **BFF-06 / BFF-07 / BFF-08 / BFF-09 — Allowlist:** qué rutas y operaciones exactas necesita cada flujo/pantalla. Se concretarán al refinar cada historia, evitando copiar APIs que la interfaz no vaya a utilizar.
-- **BFF-03 — Origen confiable de IP:** cómo restringir/identificar al BFF emisor en el entorno local. La política no debe confiar en cabeceras controladas por el navegador.
 - **BFF-04 — Tecnología de sesión:** si se usa Spring Security y `HttpSession` o alguna alternativa. La memoria y la instancia única sí están decididas; la tecnología concreta de sesión no.
 - **BFF-04 — Cookies y session fixation:** atributos exactos de la cookie de sesión y comportamiento de rotación del ID en login.
 - **BFF-04 — CSRF:** mecanismo y contrato frontend→BFF para enviar el token CSRF.
@@ -239,3 +238,5 @@ Las siguientes preguntas se dejan abiertas intencionadamente para resolverlas du
 - **BFF-06 — Error contract y correlación:** estados/formatos públicos para fallos downstream y formato del correlation ID. No deben exponerse cuerpos internos ni stack traces.
 
 VPS, Cloudflare/WAF y confianza en proxies externos se aplazan explícitamente hasta producción; no bloquean el desarrollo local del BFF.
+
+Como evolución futura, fuera de BFF-03, se puede evaluar una cuota de rate limit de respaldo más permisiva para peticiones que incluyan metadatos de IP reenviada sin una credencial BFF válida. En ese caso se seguiría ignorando la IP reenviada y el fallback actual a `getRemoteAddr()` podría agrupar todas las llamadas que lleguen desde el BFF. La cuota y su alcance deben decidirse con datos de tráfico; esta posibilidad no forma parte de la implementación actual ni implica cambiar ahora las cuotas existentes.
