@@ -8,8 +8,9 @@ import com.tychewealth.ratelimit.RateLimitCallbacks;
 import com.tychewealth.ratelimit.RateLimitInterceptor;
 import com.tychewealth.ratelimit.RateLimitStore;
 import com.tychewealth.ratelimit.support.AuthRateLimitKey;
-import jakarta.servlet.http.HttpServletRequest;
+import com.tychewealth.security.support.TrustedClientIpResolver;
 import java.util.Arrays;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
@@ -26,13 +27,15 @@ public class AuthRateLimitConfig implements WebMvcConfigurer {
       AuthRateLimitPropertiesDto properties,
       AuthMetrics authMetrics,
       RateLimitStore rateLimitStore,
-      ErrorHandler errorHandler) {
+      ErrorHandler errorHandler,
+      @Value("${app.security.bff-ip-forwarding.shared-secret:}") String bffSharedSecret) {
     this.rateLimitStore = rateLimitStore;
+    TrustedClientIpResolver clientIpResolver = new TrustedClientIpResolver(bffSharedSecret);
     this.rateLimitInterceptor =
         new RateLimitInterceptor(
             rateLimitStore,
             key -> properties.ruleFor(AuthRateLimitKey.valueOf(key)),
-            HttpServletRequest::getRemoteAddr,
+            clientIpResolver::resolve,
             errorHandler,
             new RateLimitCallbacks(
                 key -> recordMetric(AuthRateLimitKey.valueOf(key).requestMetric(), authMetrics),
