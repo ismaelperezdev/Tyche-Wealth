@@ -152,7 +152,7 @@ El BFF autenticará la sesión del navegador y conservará los tokens Tyche fuer
 
 Se elige MVC porque la necesidad actual es una fachada de frontend con sesión y llamadas explícitas, no routing dinámico. Se elige memoria porque se acepta que un reinicio cierre la sesión y no se requieren varias instancias. Redis queda como evolución si mantener sesiones durante reinicios se vuelve necesario.
 
-No se añadirá rate limit global en el BFF. Los límites por operación permanecen en los servicios; la protección global por IP y Cloudflare/WAF se resolverán para producción.
+No se añadirá rate limit global en el BFF. Los límites por operación permanecen en los servicios; la protección global por IP y Cloudflare/WAF se resolverán para producción. Antes de exponerlo públicamente, el ingress/WAF debe limitar la tasa de peticiones a los endpoints públicos que crean sesiones de navegador, empezando por `GET /api/csrf` e incluyendo login cuando se implemente. El origen no debe ser accesible por una ruta que evite esos controles. Esto reduce el riesgo de agotamiento de sesiones, pero no garantiza protección frente a una denegación de servicio distribuida.
 
 ### Detailed Design
 
@@ -215,8 +215,8 @@ Las decisiones de implementación que aún están abiertas se resolverán en la 
 1. **BFF-01 — Esqueleto del BFF:** añadir el módulo al reactor Maven y dejar preparado el servicio Spring Boot MVC, sin implementar todavía operaciones downstream.
 2. **BFF-02 — Módulos cliente HTTP:** crear módulos independientes bajo `clients/` para User Service y Portfolio e incluirlos en el reactor. Definir los contratos necesarios e implementar clientes concretos con `RestClient` para las operaciones downstream aprobadas, bearer cuando corresponda y configuración de destinos y timeouts por operación. El BFF dependerá de estos módulos; no se crearán interfaces con una única implementación sin una necesidad estructural.
 3. **BFF-03 — IP cliente y rate limit de User Service:** obtener la IP en el BFF y reenviarla en una cabecera interna; configurar el resolver existente y demostrar con pruebas que no se confía en cabeceras enviadas por el navegador. En desarrollo local, reconocer al BFF mediante un secreto interno configurado fuera del código.
-4. **BFF-04 — Sesión y seguridad del navegador:** elegir entre Spring Security con `HttpSession` y cualquier alternativa concreta; fijar la cookie, protección contra session fixation, estrategia CSRF, expiración absoluta/inactiva y límites de sesiones en memoria. Hacerlo antes de implementar el login.
-5. **BFF-05 — Ciclo de vida de autenticación:** implementar login, refresh serializado por sesión, logout y propagación de `trusted_device`. Confirmar cómo se trata un refresh token backend cuando expira o se pierde una sesión en memoria.
+4. **BFF-04 — Sesion y seguridad del navegador:** implementar Spring Security con `HttpSession` y las politicas acordadas abajo antes del login.
+5. **BFF-05 — Ciclo de vida de autenticación:** implementar login, refresh serializado por sesión, logout y propagación de `trusted_device`. Aplicar la politica de revocacion de mejor esfuerzo acordada abajo.
 6. **BFF-06 — Integración segura con servicios:** definir la traducción de errores downstream y la política para fallos/timeouts sin filtrar información interna; añadir un correlation ID y propagarlo a User Service y Portfolio sin registrar credenciales ni tokens.
 7. **BFF-07 — Flujos de cuenta de User Service:** registrar, verificar, reenviar verificación, recuperar/resetear contraseña y operaciones de perfil/cuenta previstas.
 8. **BFF-08 — Portfolio: lecturas:** concretar y exponer las lecturas previstas, como portfolios, valoración y datos de mercado; definir la allowlist de estas rutas y las operaciones downstream que requieren.
@@ -230,13 +230,42 @@ Las siguientes preguntas se dejan abiertas intencionadamente para resolverlas du
 
 - **BFF-02 — Operaciones downstream iniciales:** qué operaciones de User Service y Portfolio necesitan los flujos frontend iniciales, para limitar los contratos de los clientes a lo necesario.
 - **BFF-06 / BFF-07 / BFF-08 / BFF-09 — Allowlist:** qué rutas y operaciones exactas necesita cada flujo/pantalla. Se concretarán al refinar cada historia, evitando copiar APIs que la interfaz no vaya a utilizar.
-- **BFF-04 — Tecnología de sesión:** si se usa Spring Security y `HttpSession` o alguna alternativa. La memoria y la instancia única sí están decididas; la tecnología concreta de sesión no.
-- **BFF-04 — Cookies y session fixation:** atributos exactos de la cookie de sesión y comportamiento de rotación del ID en login.
-- **BFF-04 — CSRF:** mecanismo y contrato frontend→BFF para enviar el token CSRF.
-- **BFF-04 — Duración y memoria:** TTL absoluto/inactivo y si basta con un límite de sesiones por usuario o se requiere un límite global explícito.
-- **BFF-05 — Fin de sesión y refresh backend:** qué hacer con un refresh token que sigue activo cuando la sesión expira o se pierde por reinicio. El comportamiento actual posible es que siga activo hasta su TTL (24 horas por defecto) o hasta un nuevo login.
 - **BFF-06 — Error contract y correlación:** estados/formatos públicos para fallos downstream y formato del correlation ID. No deben exponerse cuerpos internos ni stack traces.
 
 VPS, Cloudflare/WAF y confianza en proxies externos se aplazan explícitamente hasta producción; no bloquean el desarrollo local del BFF.
 
 Como evolución futura, fuera de BFF-03, se puede evaluar una cuota de rate limit de respaldo más permisiva para peticiones que incluyan metadatos de IP reenviada sin una credencial BFF válida. En ese caso se seguiría ignorando la IP reenviada y el fallback actual a `getRemoteAddr()` podría agrupar todas las llamadas que lleguen desde el BFF. La cuota y su alcance deben decidirse con datos de tráfico; esta posibilidad no forma parte de la implementación actual ni implica cambiar ahora las cuotas existentes.
+
+### Inactividad de sesión y polling
+
+Para la primera versión se usará la expiración por inactividad nativa de `HttpSession`, aceptando que las peticiones de polling asociadas a la sesión también cuentan como actividad. No se implementará detección de actividad humana ni un mecanismo de renovación basado en señales enviadas por el frontend. Los tiempos acordados se detallan abajo.
+
+Como mejora futura, se podrá evaluar excluir las operaciones de polling de la renovación del plazo de inactividad. No basta con omitirlas de un interceptor: el contenedor sigue actualizando la actividad de `HttpSession`. Esta evolución requeriría registrar la última actividad relevante en el BFF y comprobar su vencimiento en todas las rutas protegidas, incluido el polling, manteniendo la expiración del contenedor como mecanismo de limpieza. Queda fuera del alcance actual de BFF-04 y deberá concretarse a partir de los endpoints reales.
+
+## Decisiones acordadas para BFF-04 y BFF-05
+
+Estas decisiones definen comportamiento pendiente de implementar, no funcionalidad ya disponible.
+
+### Sesion y seguridad del navegador
+
+- Usar Spring Security con `HttpSession`, sesiones en memoria y una sola instancia. Frontend y BFF bajo el mismo origen; proxy de Vite en desarrollo.
+- Cookie `TYCHE_SESSION`: `HttpOnly=true`, `SameSite=Lax`, sin `Domain`, `Path=/` y sin `Max-Age`. Usar `Secure=true` en produccion; desactivarlo solo para desarrollo local con HTTP. Rotar el identificador tras autenticar correctamente para evitar session fixation.
+- Expiracion nativa por inactividad de 30 minutos y duracion absoluta de 8 horas desde la autenticacion correcta, comprobada en cada peticion protegida. Ambos tiempos configurables. Renovar tokens no reinicia la duracion absoluta. El polling cuenta como actividad por ahora.
+- Sesion ausente o vencida: 401 JSON en rutas protegidas, sin redireccion. La proteccion CSRF puede rechazar antes con 403 una peticion mutable sin token valido.
+- Guardar el token CSRF en la sesion. Entregar token y nombre de cabecera mediante `GET /api/csrf` publico con `Cache-Control: no-store`. El frontend lo conserva solo en memoria y lo envia en `X-CSRF-TOKEN` para POST, PUT, PATCH y DELETE. Proteger tambien login y logout; obtener un nuevo token tras ambos. CSRF ausente o invalido: 403 JSON sin redireccion. CSRF no protege frente a XSS; access y refresh tokens Tyche permanecen exclusivamente en el BFF.
+- Contar sesiones anonimas (incluidas las creadas para CSRF) y autenticadas mediante `ManagerBase.maxActiveSessions` de Tomcat, con limite por instancia configurable por `app.session.max-sessions=${BFF_SESSION_MAX_SESSIONS:1000}`. Al alcanzarlo, rechazar nuevas sesiones con 503 JSON, sin expulsar ni bloquear las existentes. Tomcat comprueba el total de sesiones antes de insertar, sin sincronizar toda la operacion; por tanto, creaciones simultaneas pueden superar temporalmente el limite configurado. Se acepta esta pequena carrera. No incorporar por ahora un limite por usuario. Configuracion de ejecucion en properties y variables de entorno, no en el POM; Kubernetes podra suministrar el valor por entorno.
+
+### Revocacion de mejor esfuerzo y riesgos aceptados
+
+- En logout y expiracion, intentar revocar en User Service enviando refresh y access token segun el contrato existente. Cerrar siempre la sesion local aunque falle la revocacion. En logout explicito, expirar tambien la cookie propia del BFF; no eliminar `trusted_device`.
+- La revocacion al expirar usara ejecucion asincrona con capacidad y timeout acotados, sin llamadas HTTP bloqueantes desde el listener de destruccion. Evitar duplicar revocaciones entre caminos y concretar coordinacion con refresh concurrente en BFF-05. No se garantiza entrega duradera ni reintentos persistentes.
+- **Riesgo residual aceptado:** una caida abrupta del proceso BFF o un fallo de revocacion puede dejar el refresh token valido en User Service hasta su TTL o revocacion posterior. Perder la sesion local NO revoca el token remoto. Si ese token hubiera sido sustraido, podria seguir utilizandose durante esa ventana. Es una limitacion de las sesiones en memoria, no una garantia de cierre remoto.
+- Cerrar la pagina, cerrar el navegador o perder conectividad no equivale a logout ni garantiza notificar al BFF. Los navegadores pueden restaurar cookies de sesion. El frontend no sera responsable de garantizar revocacion al cerrar la pagina.
+- Antes de produccion, revisar el TTL real del refresh y la aceptacion del riesgo. Garantizar revocacion tras una caida requeriria otro mecanismo, por ejemplo seguimiento persistente y reconciliacion; queda fuera del alcance actual.
+
+### Detalles pendientes y mejoras futuras
+
+- Antes del despliegue publico: configurar y verificar el rate limit del ingress/WAF para endpoints publicos que crean sesiones y asegurar que no exista una ruta directa al BFF que evite ese control.
+- BFF-04: la ruta CSRF es `/api/csrf`; el limite nativo de sesiones de Tomcat y la carrera transitoria aceptada bajo concurrencia estan implementados.
+- BFF-05: implementar login, refresh serializado, logout y revocacion al expirar conservando los tokens necesarios antes de descartarlos. Concretar capacidad, timeout y manejo de rechazo de la ejecucion asincrona.
+- Futuro: evaluar exclusion de polling del plazo de inactividad a partir de los endpoints reales, sin deteccion de actividad humana desde el frontend. Revisar almacenamiento y coordinacion antes de introducir varias replicas: un limite por instancia no es un limite global de Kubernetes.
