@@ -152,7 +152,7 @@ The BFF authenticates browser sessions and keeps Tyche tokens out of JavaScript.
 
 MVC is selected because the current need is a frontend facade with sessions and explicit calls, not dynamic routing. In-memory sessions are selected because restart logout is acceptable and multiple instances are not required. Redis remains an evolution if surviving restarts becomes necessary.
 
-No global rate limiter will be added to the BFF. Per-operation limits remain in the services; global IP protection and Cloudflare/WAF are deferred to production preparation.
+No global rate limiter will be added to the BFF. Per-operation limits remain in the services; global IP protection and Cloudflare/WAF are deferred to production preparation. Before public exposure, ingress/WAF must rate-limit requests to public endpoints that create browser sessions, starting with `GET /api/csrf` and including login when implemented. The origin must not be reachable through a path that bypasses these controls. This reduces session-exhaustion risk but is not a guarantee against distributed denial of service.
 
 ### Detailed Design
 
@@ -252,7 +252,7 @@ These decisions define behavior to implement, not functionality already availabl
 - Cookie `TYCHE_SESSION`: `HttpOnly=true`, `SameSite=Lax`, no `Domain`, `Path=/`, and no `Max-Age`. Use `Secure=true` in production, disabled only for local HTTP development. Rotate the identifier after successful authentication to prevent session fixation.
 - Native idle expiration of 30 minutes and an absolute lifetime of 8 hours from successful authentication, checked on every protected request. Both configurable. Refreshing tokens does not reset the absolute lifetime. Polling counts as activity for now.
 - Missing or expired session: 401 JSON on protected routes without redirects. CSRF protection may first reject a mutating request without a valid token with 403.
-- Store the CSRF token in the session. Return token and header name through a public GET with `Cache-Control: no-store`; exact route pending. Keep it only in frontend memory and send it in `X-CSRF-TOKEN` for POST, PUT, PATCH, and DELETE. Protect login and logout too; obtain a new token after both. Missing or invalid CSRF: 403 JSON without redirects. CSRF does not protect against XSS; Tyche access and refresh tokens remain exclusively in the BFF.
+- Store the CSRF token in the session. Return token and header name through public `GET /api/csrf` with `Cache-Control: no-store`. Keep it only in frontend memory and send it in `X-CSRF-TOKEN` for POST, PUT, PATCH, and DELETE. Protect login and logout too; obtain a new token after both. Missing or invalid CSRF: 403 JSON without redirects. CSRF does not protect against XSS; Tyche access and refresh tokens remain exclusively in the BFF.
 - Count anonymous sessions (including CSRF sessions) and authenticated sessions against Tomcat's per-instance `ManagerBase.maxActiveSessions`, configured by `app.session.max-sessions=${BFF_SESSION_MAX_SESSIONS:1000}`. At capacity, reject new sessions with 503 JSON without evicting or blocking existing ones. Tomcat checks the active count before inserting a new session without synchronizing the whole operation, so simultaneous creation can temporarily exceed the configured limit; this small race is accepted. Do not introduce a per-user cap yet. Runtime configuration belongs in properties and environment variables, not the POM; Kubernetes can supply environment-specific values.
 
 ### Best-effort revocation and accepted risks
@@ -265,6 +265,7 @@ These decisions define behavior to implement, not functionality already availabl
 
 ### Pending details and future improvements
 
+- Before public deployment: configure and verify the ingress/WAF rate limit for public session-creating endpoints and ensure there is no direct route to the BFF that bypasses it.
 - BFF-04: the CSRF route is `/api/csrf`; the native Tomcat session cap and its accepted transient concurrency race are implemented.
 - BFF-05: implement login, serialized refresh, logout, and expiration revocation while retaining the required tokens before discarding them. Specify asynchronous capacity, timeout, and rejection handling.
 - Future: evaluate excluding polling from idle renewal using actual endpoints, without frontend human-activity detection. Revisit storage and coordination before introducing replicas: a per-instance cap is not a Kubernetes-wide cap.
