@@ -1,6 +1,6 @@
 package com.tychewealth.shared.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tychewealth.auth.controller.AuthApiConstants;
 import com.tychewealth.shared.error.handler.ErrorDefinition;
 import com.tychewealth.shared.error.handler.ErrorHandler;
 import com.tychewealth.shared.security.controller.CsrfTokenController;
@@ -26,11 +26,6 @@ import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 @Configuration(proxyBeanMethods = false)
 @EnableWebSecurity
 public class BffSecurityConfiguration {
-
-  @Bean
-  ErrorHandler errorHandler(ObjectMapper objectMapper) {
-    return new ErrorHandler(objectMapper);
-  }
 
   @Bean
   BffSessionLifetime bffSessionLifetime(
@@ -79,6 +74,20 @@ public class BffSecurityConfiguration {
             authorize ->
                 authorize
                     .requestMatchers(HttpMethod.GET, CsrfTokenController.PATH)
+                    .permitAll()
+                    .requestMatchers(HttpMethod.POST, AuthApiConstants.LOGIN_PATH)
+                    .permitAll()
+                    .requestMatchers(HttpMethod.POST, AuthApiConstants.REGISTER_PATH)
+                    .permitAll()
+                    .requestMatchers(HttpMethod.POST, AuthApiConstants.VERIFY_REGISTRATION_PATH)
+                    .permitAll()
+                    .requestMatchers(HttpMethod.POST, AuthApiConstants.VERIFY_LOGIN_DEVICE_PATH)
+                    .permitAll()
+                    .requestMatchers(HttpMethod.POST, AuthApiConstants.FORGOT_PASSWORD_PATH)
+                    .permitAll()
+                    .requestMatchers(HttpMethod.POST, AuthApiConstants.RESET_PASSWORD_PATH)
+                    .permitAll()
+                    .requestMatchers(HttpMethod.POST, AuthApiConstants.RESEND_VERIFICATION_PATH)
                     .permitAll()
                     .anyRequest()
                     .authenticated())

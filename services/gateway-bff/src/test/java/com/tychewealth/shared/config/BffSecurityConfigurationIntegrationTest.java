@@ -10,31 +10,40 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tychewealth.auth.controller.AuthApiConstants;
+import com.tychewealth.auth.controller.AuthController;
+import com.tychewealth.auth.service.BffAuthenticationService;
 import com.tychewealth.shared.security.controller.CsrfTokenController;
 import com.tychewealth.shared.security.dto.CsrfTokenResponse;
+import com.tychewealth.shared.error.handler.ErrorHandler;
 import com.tychewealth.shared.session.BffSessionLifetime;
+import com.tychewealth.testconfig.BffMvcTestConfiguration;
+import com.tychewealth.userclient.UserClient;
 import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.web.server.WebServerFactoryCustomizer;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.ApplicationContext;
-import org.springframework.context.annotation.Bean;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
 @SpringBootTest(
     classes = {
       BffSecurityConfiguration.class,
+      ErrorHandler.class,
+      AuthController.class,
+      BffAuthenticationService.class,
       CsrfTokenController.class,
-      BffSecurityConfigurationIntegrationTest.MvcTestConfiguration.class
+      BffMvcTestConfiguration.class
     })
 @AutoConfigureMockMvc
 class BffSecurityConfigurationIntegrationTest {
@@ -42,6 +51,7 @@ class BffSecurityConfigurationIntegrationTest {
   @Autowired private ObjectMapper objectMapper;
   @Autowired private BffSessionLifetime sessionLifetime;
   @Autowired private ApplicationContext applicationContext;
+  @MockitoBean private UserClient userClient;
 
   @Test
   void registersTomcatSessionLimitAndCapacityErrorFilter() {
@@ -54,11 +64,14 @@ class BffSecurityConfigurationIntegrationTest {
   @Test
   void rejectsAnonymousRequestsWithJsonWithoutRedirect() throws Exception {
     mockMvc
-        .perform(get("/security-probe"))
+        .perform(post(AuthApiConstants.REFRESH_PATH).with(csrf()))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("BFF-001"))
         .andExpect(jsonPath("$.type").value("UNAUTHORIZED"))
         .andExpect(jsonPath("$.description").value("Authentication is required"))
+        .andExpect(header().string(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE))
+        .andExpect(
+            header().string(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue()))
         .andExpect(header().doesNotExist("Location"))
         .andExpect(header().doesNotExist("WWW-Authenticate"));
   }
@@ -66,28 +79,104 @@ class BffSecurityConfigurationIntegrationTest {
   @Test
   void rejectsMutationWithoutCsrf() throws Exception {
     mockMvc
-        .perform(post("/security-probe").session(authenticatedSession()).with(user("investor")))
+        .perform(
+            post(AuthApiConstants.LOGOUT_PATH)
+                .session(authenticatedSession())
+                .with(user("investor")))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("BFF-002"))
         .andExpect(jsonPath("$.type").value("FORBIDDEN"));
   }
 
   @Test
-  void acceptsMutationWithCsrf() throws Exception {
+  void loginIsAvailableAnonymouslyButStillRequiresCsrf() throws Exception {
     mockMvc
-        .perform(
-            post("/security-probe")
-                .session(authenticatedSession())
-                .with(user("investor"))
-                .with(csrf()))
-        .andExpect(status().isNotFound());
+        .perform(post("/api/auth/login"))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("BFF-002"));
+
+    mockMvc.perform(post("/api/auth/login").with(csrf())).andExpect(status().isBadRequest());
   }
 
   @Test
-  void acceptsReadWithoutCsrfWhenAuthenticated() throws Exception {
+  void registrationIsAvailableAnonymouslyButStillRequiresCsrf() throws Exception {
     mockMvc
-        .perform(get("/security-probe").session(authenticatedSession()).with(user("investor")))
-        .andExpect(status().isNotFound());
+        .perform(post("/api/auth/register"))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("BFF-002"));
+
+    mockMvc.perform(post("/api/auth/register").with(csrf())).andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void registrationVerificationIsAvailableAnonymouslyButStillRequiresCsrf() throws Exception {
+    mockMvc
+        .perform(post("/api/auth/verify-registration"))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("BFF-002"));
+
+    mockMvc
+        .perform(post("/api/auth/verify-registration").with(csrf()))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void loginDeviceVerificationIsAvailableAnonymouslyButStillRequiresCsrf() throws Exception {
+    mockMvc
+        .perform(post("/api/auth/verify-login-device"))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("BFF-002"));
+
+    mockMvc
+        .perform(post("/api/auth/verify-login-device").with(csrf()))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void forgotPasswordIsAvailableAnonymouslyButStillRequiresCsrf() throws Exception {
+    mockMvc
+        .perform(post("/api/auth/forgot-password"))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("BFF-002"));
+
+    mockMvc
+        .perform(post("/api/auth/forgot-password").with(csrf()))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void resetPasswordIsAvailableAnonymouslyButStillRequiresCsrf() throws Exception {
+    mockMvc
+        .perform(post("/api/auth/reset-password"))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("BFF-002"));
+
+    mockMvc
+        .perform(post("/api/auth/reset-password").with(csrf()))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void acceptsMutationWithCsrf() throws Exception {
+    mockMvc
+        .perform(
+            post(AuthApiConstants.LOGOUT_PATH)
+                .session(authenticatedSession())
+                .with(user("investor"))
+                .with(csrf()))
+        .andExpect(status().isNoContent());
+  }
+
+  @Test
+  void resendVerificationIsAvailableAnonymouslyButStillRequiresCsrf() throws Exception {
+    mockMvc
+        .perform(post("/api/auth/resend-verification"))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("BFF-002"));
+
+    mockMvc
+        .perform(post("/api/auth/resend-verification").with(csrf()))
+        .andExpect(status().isBadRequest());
   }
 
   @Test
@@ -109,11 +198,11 @@ class BffSecurityConfigurationIntegrationTest {
 
     mockMvc
         .perform(
-            post("/protected-probe")
+            post(AuthApiConstants.LOGOUT_PATH)
                 .session(session)
                 .with(user("investor"))
                 .header(csrfToken.headerName(), csrfToken.token()))
-        .andExpect(status().isNotFound());
+        .andExpect(status().isNoContent());
   }
 
   @Test
@@ -140,11 +229,11 @@ class BffSecurityConfigurationIntegrationTest {
     assertThat(secondToken.token()).isNotBlank();
     mockMvc
         .perform(
-            post("/protected-probe")
+            post(AuthApiConstants.LOGOUT_PATH)
                 .session(session)
                 .with(user("investor"))
                 .header(secondToken.headerName(), secondToken.token()))
-        .andExpect(status().isNotFound());
+        .andExpect(status().isNoContent());
   }
 
   @Test
@@ -159,7 +248,7 @@ class BffSecurityConfigurationIntegrationTest {
 
     mockMvc
         .perform(
-            post("/protected-probe")
+            post(AuthApiConstants.LOGOUT_PATH)
                 .session(differentSession)
                 .with(user("investor"))
                 .header(token.headerName(), token.token()))
@@ -175,7 +264,11 @@ class BffSecurityConfigurationIntegrationTest {
         Instant.now().minus(Duration.ofHours(8)).minusSeconds(1));
 
     mockMvc
-        .perform(get("/protected-probe").session(session).with(user("investor")))
+        .perform(
+            post(AuthApiConstants.REFRESH_PATH)
+                .session(session)
+                .with(user("investor"))
+                .with(csrf()))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("BFF-001"));
 
@@ -186,14 +279,5 @@ class BffSecurityConfigurationIntegrationTest {
     MockHttpSession session = new MockHttpSession();
     sessionLifetime.recordAuthentication(session);
     return session;
-  }
-
-  @TestConfiguration(proxyBeanMethods = false)
-  @EnableWebMvc
-  static class MvcTestConfiguration {
-    @Bean
-    ObjectMapper objectMapper() {
-      return new ObjectMapper();
-    }
   }
 }

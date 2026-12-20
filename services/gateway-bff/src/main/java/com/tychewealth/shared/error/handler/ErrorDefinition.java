@@ -11,7 +11,27 @@ public enum ErrorDefinition {
       "BFF-003",
       "SERVICE_UNAVAILABLE",
       "The maximum number of browser sessions has been reached",
-      HttpStatus.SERVICE_UNAVAILABLE);
+      HttpStatus.SERVICE_UNAVAILABLE),
+  DOWNSTREAM_REQUEST_REJECTED(
+      "BFF-004",
+      "REQUEST_REJECTED",
+      "We couldn't complete your request. Please check the information and try again.",
+      HttpStatus.BAD_GATEWAY),
+  DOWNSTREAM_FAILURE(
+      "BFF-005",
+      "SERVICE_ERROR",
+      "Something went wrong. Please try again later.",
+      HttpStatus.BAD_GATEWAY),
+  DOWNSTREAM_UNAVAILABLE(
+      "BFF-006",
+      "SERVICE_UNAVAILABLE",
+      "The service is temporarily unavailable. Please try again later.",
+      HttpStatus.SERVICE_UNAVAILABLE),
+  DOWNSTREAM_TIMEOUT(
+      "BFF-007",
+      "GATEWAY_TIMEOUT",
+      "The request took too long. Please try again.",
+      HttpStatus.GATEWAY_TIMEOUT);
 
   private final String code;
   private final String type;

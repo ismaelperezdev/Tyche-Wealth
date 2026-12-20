@@ -3,6 +3,7 @@ package com.tychewealth.shared.session;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tychewealth.shared.config.BffSecurityConfiguration;
+import com.tychewealth.shared.error.handler.ErrorHandler;
 import com.tychewealth.shared.security.controller.CsrfTokenController;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -61,6 +62,6 @@ class SessionCapacityIntegrationTest {
 
   @SpringBootConfiguration
   @EnableAutoConfiguration
-  @Import({BffSecurityConfiguration.class, CsrfTokenController.class})
+  @Import({BffSecurityConfiguration.class, ErrorHandler.class, CsrfTokenController.class})
   static class TestApplication {}
 }
