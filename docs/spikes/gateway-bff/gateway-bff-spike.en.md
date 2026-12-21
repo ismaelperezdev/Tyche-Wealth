@@ -216,11 +216,11 @@ Open implementation decisions will be resolved in the story listed below, before
 2. **BFF-02 — HTTP client modules:** create independent modules under `clients/` for User Service and Portfolio and include them in the reactor. Define the required contracts and implement concrete `RestClient` clients for the approved downstream operations, attaching bearer tokens as appropriate and configuring destinations and per-operation timeouts. The BFF will depend on these modules; avoid interfaces with one implementation unless a real structural need appears.
 3. **BFF-03 — Client IP and User Service rate limits:** obtain the IP at the BFF and forward it in an internal header; configure the existing resolver and test that browser-supplied headers are not trusted. In local development, identify the BFF with an internal secret configured outside the source code.
 4. **BFF-04 — Browser session and security:** implement Spring Security with `HttpSession` and the policies agreed below before login.
-5. **BFF-05 — Authentication lifecycle:** implement login, per-session serialized refresh, logout, and `trusted_device` propagation. Apply the best-effort revocation policy recorded below.
-6. **BFF-06 — Safe service integration:** define downstream error translation and timeout/failure behavior without exposing internal details; add a correlation ID and propagate it to User Service and Portfolio without logging credentials or tokens.
-7. **BFF-07 — User Service account flows:** implement registration, verification, verification resend, password recovery/reset, and the planned profile/account operations.
-8. **BFF-08 — Portfolio reads:** refine and expose the planned reads, such as portfolios, valuation, and market data; define the allowlist for these routes and the downstream operations they require.
-9. **BFF-09 — Portfolio writes and imports:** refine and expose portfolio/asset creation and updates, file import, and import-result retrieval, preserving payload limits and appropriate timeouts; define the allowlist for these routes.
+5. **BFF-05 — AuthApi:** implement the BFF endpoints corresponding to `AuthApi`: login, per-session serialized refresh, logout, registration, verification, verification resend, and password recovery/reset. Propagate `trusted_device`, translate User Service errors while preserving their structured contract when safe, and return generic BFF errors for upstream failures as agreed below. Apply the best-effort revocation policy as well.
+6. **BFF-06 — Cross-service safe integration:** define and propagate a correlation ID to User Service and Portfolio, with safe logging that excludes credentials, tokens, and downstream bodies. Verify that the common failure/timeout policy covers integrations outside `AuthApi` without exposing internal details.
+7. **BFF-07 — UserApi:** refine and expose the planned `UserApi` profile/account operations, including trusted-device management; define the allowlist required by frontend flows.
+8. **BFF-08 — PortfolioApi and read APIs:** refine and expose the planned reads, such as portfolios, valuation, and market data; define the allowlist for these routes and the downstream operations they require.
+9. **BFF-09 — Portfolio write and import APIs:** refine and expose portfolio/asset creation and updates, file import, and import-result retrieval, preserving payload limits and appropriate timeouts; define the allowlist for these routes.
 10. **BFF-10 — Frontend integration by flow:** switch each flow to the BFF and test it end to end; never return Tyche tokens to JavaScript.
 11. **Production, outside MVP:** configure the VPS, Cloudflare/WAF, TLS, origin firewall, and actual proxy chain when preparing deployment.
 
@@ -230,7 +230,7 @@ The following questions are intentionally left open for resolution in the indica
 
 - **BFF-02 — Initial downstream operations:** which User Service and Portfolio operations the initial frontend flows need, so client contracts stay limited to what is required.
 - **BFF-06 / BFF-07 / BFF-08 / BFF-09 — Allowlist:** which exact routes and operations each frontend flow/screen needs. Refine this per story rather than copying APIs the UI will not use.
-- **BFF-06 — Error contract and correlation:** public status/body for downstream failures and correlation-ID format. Internal bodies and stack traces must not be exposed.
+- **BFF-06 — Cross-service correlation and observability:** correlation-ID format and propagation to User Service and Portfolio; logs that support failure diagnosis without exposing internal bodies, credentials, or tokens. The `AuthApi` error contract is specified under BFF-05.
 
 VPS, Cloudflare/WAF, and trust in external proxies are explicitly deferred until production and do not block local BFF development.
 
@@ -255,6 +255,12 @@ These decisions define behavior to implement, not functionality already availabl
 - Store the CSRF token in the session. Return token and header name through public `GET /api/csrf` with `Cache-Control: no-store`. Keep it only in frontend memory and send it in `X-CSRF-TOKEN` for POST, PUT, PATCH, and DELETE. Protect login and logout too; obtain a new token after both. Missing or invalid CSRF: 403 JSON without redirects. CSRF does not protect against XSS; Tyche access and refresh tokens remain exclusively in the BFF.
 - Count anonymous sessions (including CSRF sessions) and authenticated sessions against Tomcat's per-instance `ManagerBase.maxActiveSessions`, configured by `app.session.max-sessions=${BFF_SESSION_MAX_SESSIONS:1000}`. At capacity, reject new sessions with 503 JSON without evicting or blocking existing ones. Tomcat checks the active count before inserting a new session without synchronizing the whole operation, so simultaneous creation can temporarily exceed the configured limit; this small race is accepted. Do not introduce a per-user cap yet. Runtime configuration belongs in properties and environment variables, not the POM; Kubernetes can supply environment-specific values.
 
+### AuthApi errors
+
+- Preserve User Service's status and structured body for valid 4xx responses, including its public codes and descriptions. Do not replace functional microservice errors with BFF codes.
+- Hide upstream 5xx bodies and return a generic BFF error. Map connection failures to 503 and timeouts to 504; use 502 for other unclassified integration failures.
+- If refresh no longer finds BFF authentication (for example, after a concurrent logout), return 401 with the `BFF-001` JSON contract and `Cache-Control: no-store`; do not call User Service without a refresh token.
+
 ### Best-effort revocation and accepted risks
 
 - On logout and expiration, attempt revocation in User Service, sending refresh and access tokens according to the existing contract. Always close the local session even if revocation fails. On explicit logout, also expire the BFF's own cookie; do not remove `trusted_device`.
@@ -267,5 +273,7 @@ These decisions define behavior to implement, not functionality already availabl
 
 - Before public deployment: configure and verify the ingress/WAF rate limit for public session-creating endpoints and ensure there is no direct route to the BFF that bypasses it.
 - BFF-04: the CSRF route is `/api/csrf`; the native Tomcat session cap and its accepted transient concurrency race are implemented.
-- BFF-05: implement login, serialized refresh, logout, and expiration revocation while retaining the required tokens before discarding them. Specify asynchronous capacity, timeout, and rejection handling.
+- BFF-05 (`AuthApi`): endpoints and downstream auth-error translation are implemented. Asynchronous expiration revocation remains: retain required tokens before discarding them and specify capacity, timeout, and executor-rejection handling.
+- BFF-06: cross-service correlation and observability remain, along with verifying the common failure/timeout policy outside `AuthApi`.
+- BFF-07 (`UserApi`): the planned profile/account and trusted-device management operations remain to be refined and implemented.
 - Future: evaluate excluding polling from idle renewal using actual endpoints, without frontend human-activity detection. Revisit storage and coordination before introducing replicas: a per-instance cap is not a Kubernetes-wide cap.

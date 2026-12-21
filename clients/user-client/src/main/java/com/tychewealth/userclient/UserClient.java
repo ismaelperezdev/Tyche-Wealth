@@ -54,10 +54,12 @@ public class UserClient {
         .toBodilessEntity();
   }
 
-  public ResponseEntity<Void> verifyLoginDevice(VerificationTokenRequestDto request) {
+  public ResponseEntity<Void> verifyLoginDevice(
+      VerificationTokenRequestDto request, String trustedDeviceToken) {
     return restClient
         .post()
         .uri(VERIFY_LOGIN_DEVICE_PATH)
+        .headers(headers -> addTrustedDeviceCookie(headers, trustedDeviceToken))
         .body(request)
         .retrieve()
         .toBodilessEntity();

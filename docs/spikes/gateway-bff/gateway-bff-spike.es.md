@@ -216,11 +216,11 @@ Las decisiones de implementación que aún están abiertas se resolverán en la 
 2. **BFF-02 — Módulos cliente HTTP:** crear módulos independientes bajo `clients/` para User Service y Portfolio e incluirlos en el reactor. Definir los contratos necesarios e implementar clientes concretos con `RestClient` para las operaciones downstream aprobadas, bearer cuando corresponda y configuración de destinos y timeouts por operación. El BFF dependerá de estos módulos; no se crearán interfaces con una única implementación sin una necesidad estructural.
 3. **BFF-03 — IP cliente y rate limit de User Service:** obtener la IP en el BFF y reenviarla en una cabecera interna; configurar el resolver existente y demostrar con pruebas que no se confía en cabeceras enviadas por el navegador. En desarrollo local, reconocer al BFF mediante un secreto interno configurado fuera del código.
 4. **BFF-04 — Sesion y seguridad del navegador:** implementar Spring Security con `HttpSession` y las politicas acordadas abajo antes del login.
-5. **BFF-05 — Ciclo de vida de autenticación:** implementar login, refresh serializado por sesión, logout y propagación de `trusted_device`. Aplicar la politica de revocacion de mejor esfuerzo acordada abajo.
-6. **BFF-06 — Integración segura con servicios:** definir la traducción de errores downstream y la política para fallos/timeouts sin filtrar información interna; añadir un correlation ID y propagarlo a User Service y Portfolio sin registrar credenciales ni tokens.
-7. **BFF-07 — Flujos de cuenta de User Service:** registrar, verificar, reenviar verificación, recuperar/resetear contraseña y operaciones de perfil/cuenta previstas.
-8. **BFF-08 — Portfolio: lecturas:** concretar y exponer las lecturas previstas, como portfolios, valoración y datos de mercado; definir la allowlist de estas rutas y las operaciones downstream que requieren.
-9. **BFF-09 — Portfolio: escrituras e importación:** concretar y exponer creación/cambios de portfolios y activos, importación de archivos y consulta de sus resultados, conservando límites de tamaño y timeouts adecuados; definir la allowlist de estas rutas.
+5. **BFF-05 — AuthApi:** implementar los endpoints BFF correspondientes a `AuthApi`: login, refresh serializado por sesión, logout, registro, verificaciones, reenvío de verificación y recuperación/restablecimiento de contraseña. Propagar `trusted_device`, traducir los errores de User Service conservando su contrato estructurado cuando sea seguro y devolver errores BFF genéricos para fallos upstream, según las decisiones acordadas abajo. Aplicar también la política de revocación de mejor esfuerzo.
+6. **BFF-06 — Integración segura transversal:** definir y propagar un correlation ID a User Service y Portfolio, con logging seguro y sin registrar credenciales, tokens ni cuerpos downstream. Verificar que la política común de fallos/timeouts funciona para las integraciones fuera de `AuthApi`, sin exponer información interna.
+7. **BFF-07 — UserApi:** concretar y exponer las operaciones previstas de perfil/cuenta de `UserApi`, incluida la gestión de trusted devices; definir la allowlist para los flujos frontend.
+8. **BFF-08 — PortfolioApi y APIs de lectura:** concretar y exponer las lecturas previstas, como portfolios, valoración y datos de mercado; definir la allowlist de estas rutas y las operaciones downstream que requieren.
+9. **BFF-09 — APIs de escritura e importación de Portfolio:** concretar y exponer creación/cambios de portfolios y activos, importación de archivos y consulta de sus resultados, conservando límites de tamaño y timeouts adecuados; definir la allowlist de estas rutas.
 10. **BFF-10 — Integración frontend por flujo:** cambiar cada flujo para llamar al BFF y probarlo de extremo a extremo; no entregar tokens Tyche al JavaScript.
 11. **Producción, fuera del MVP:** configurar VPS, Cloudflare/WAF, TLS, firewall del origen y la cadena real de proxies cuando se prepare el despliegue.
 
@@ -230,7 +230,7 @@ Las siguientes preguntas se dejan abiertas intencionadamente para resolverlas du
 
 - **BFF-02 — Operaciones downstream iniciales:** qué operaciones de User Service y Portfolio necesitan los flujos frontend iniciales, para limitar los contratos de los clientes a lo necesario.
 - **BFF-06 / BFF-07 / BFF-08 / BFF-09 — Allowlist:** qué rutas y operaciones exactas necesita cada flujo/pantalla. Se concretarán al refinar cada historia, evitando copiar APIs que la interfaz no vaya a utilizar.
-- **BFF-06 — Error contract y correlación:** estados/formatos públicos para fallos downstream y formato del correlation ID. No deben exponerse cuerpos internos ni stack traces.
+- **BFF-06 — Correlación y observabilidad transversal:** formato del correlation ID y propagación a User Service y Portfolio; logs que permitan diagnosticar fallos sin exponer cuerpos internos, credenciales ni tokens. El contrato de errores de `AuthApi` se concreta en BFF-05.
 
 VPS, Cloudflare/WAF y confianza en proxies externos se aplazan explícitamente hasta producción; no bloquean el desarrollo local del BFF.
 
@@ -255,6 +255,12 @@ Estas decisiones definen comportamiento pendiente de implementar, no funcionalid
 - Guardar el token CSRF en la sesion. Entregar token y nombre de cabecera mediante `GET /api/csrf` publico con `Cache-Control: no-store`. El frontend lo conserva solo en memoria y lo envia en `X-CSRF-TOKEN` para POST, PUT, PATCH y DELETE. Proteger tambien login y logout; obtener un nuevo token tras ambos. CSRF ausente o invalido: 403 JSON sin redireccion. CSRF no protege frente a XSS; access y refresh tokens Tyche permanecen exclusivamente en el BFF.
 - Contar sesiones anonimas (incluidas las creadas para CSRF) y autenticadas mediante `ManagerBase.maxActiveSessions` de Tomcat, con limite por instancia configurable por `app.session.max-sessions=${BFF_SESSION_MAX_SESSIONS:1000}`. Al alcanzarlo, rechazar nuevas sesiones con 503 JSON, sin expulsar ni bloquear las existentes. Tomcat comprueba el total de sesiones antes de insertar, sin sincronizar toda la operacion; por tanto, creaciones simultaneas pueden superar temporalmente el limite configurado. Se acepta esta pequena carrera. No incorporar por ahora un limite por usuario. Configuracion de ejecucion en properties y variables de entorno, no en el POM; Kubernetes podra suministrar el valor por entorno.
 
+### Errores de AuthApi
+
+- Conservar status y cuerpo estructurado de User Service para errores 4xx válidos, incluidos sus códigos y descripciones públicos. No sustituir errores funcionales del microservicio por códigos BFF.
+- Ocultar los cuerpos de errores upstream 5xx y devolver el error BFF genérico. Traducir fallos de conexión a 503 y timeouts a 504; usar 502 para otros fallos de integración no clasificables.
+- Si refresh ya no encuentra autenticación BFF (por ejemplo, tras logout concurrente), responder 401 con el contrato JSON `BFF-001` y `Cache-Control: no-store`; no llamar a User Service sin refresh token.
+
 ### Revocacion de mejor esfuerzo y riesgos aceptados
 
 - En logout y expiracion, intentar revocar en User Service enviando refresh y access token segun el contrato existente. Cerrar siempre la sesion local aunque falle la revocacion. En logout explicito, expirar tambien la cookie propia del BFF; no eliminar `trusted_device`.
@@ -267,5 +273,7 @@ Estas decisiones definen comportamiento pendiente de implementar, no funcionalid
 
 - Antes del despliegue publico: configurar y verificar el rate limit del ingress/WAF para endpoints publicos que crean sesiones y asegurar que no exista una ruta directa al BFF que evite ese control.
 - BFF-04: la ruta CSRF es `/api/csrf`; el limite nativo de sesiones de Tomcat y la carrera transitoria aceptada bajo concurrencia estan implementados.
-- BFF-05: implementar login, refresh serializado, logout y revocacion al expirar conservando los tokens necesarios antes de descartarlos. Concretar capacidad, timeout y manejo de rechazo de la ejecucion asincrona.
+- BFF-05 (`AuthApi`): endpoints y traducción de errores downstream de auth implementados. Queda la revocación asíncrona al expirar: conservar los tokens necesarios antes de descartarlos y concretar capacidad, timeout y manejo del rechazo de ejecución.
+- BFF-06: quedan pendientes la correlación y observabilidad transversal, además de verificar la política común de fallos/timeouts fuera de `AuthApi`.
+- BFF-07 (`UserApi`): quedan por concretar e implementar las operaciones de perfil/cuenta y gestión de trusted devices previstas para el frontend.
 - Futuro: evaluar exclusion de polling del plazo de inactividad a partir de los endpoints reales, sin deteccion de actividad humana desde el frontend. Revisar almacenamiento y coordinacion antes de introducir varias replicas: un limite por instancia no es un limite global de Kubernetes.

@@ -97,11 +97,23 @@ class UserClientIntegrationTest {
         """
         {"token":"registration-token"}
         """);
-    expectPost(
-        "/tyche-wealth/user-service/v1/auth/verify-login-device",
-        """
-        {"token":"device-token"}
-        """);
+    server
+        .expect(
+            requestTo(
+                "http://user-service.test/tyche-wealth/user-service/v1/auth/verify-login-device"))
+        .andExpect(method(HttpMethod.POST))
+        .andExpect(
+            content()
+                .json(
+                    """
+                    {"token":"device-token"}
+                    """,
+                    true))
+        .andExpect(
+            request ->
+                assertThat(request.getHeaders().getFirst(HttpHeaders.COOKIE))
+                    .isEqualTo("trusted_device=device-token"))
+        .andRespond(withSuccess());
     expectPost(
         "/tyche-wealth/user-service/v1/auth/resend-verification",
         """
@@ -125,7 +137,7 @@ class UserClientIntegrationTest {
                 MediaType.APPLICATION_JSON));
 
     userClient.verifyRegistration(new VerificationTokenRequestDto("registration-token"));
-    userClient.verifyLoginDevice(new VerificationTokenRequestDto("device-token"));
+    userClient.verifyLoginDevice(new VerificationTokenRequestDto("device-token"), "device-token");
     userClient.resendVerificationEmail(
         new ResendVerificationEmailRequestDto("investor@example.com"));
     var response =
