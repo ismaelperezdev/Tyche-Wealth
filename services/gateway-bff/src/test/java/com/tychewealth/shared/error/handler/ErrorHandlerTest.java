@@ -63,7 +63,8 @@ class ErrorHandlerTest {
     var response = handler.handleDownstreamResponse(exception);
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
-    assertThat(response.getBody()).isEqualTo(ErrorResponse.from(ErrorDefinition.DOWNSTREAM_FAILURE));
+    assertThat(response.getBody())
+        .isEqualTo(ErrorResponse.from(ErrorDefinition.DOWNSTREAM_FAILURE));
     assertThat(response.getBody().description())
         .doesNotContain("database password")
         .doesNotContain("downstream");
@@ -92,7 +93,8 @@ class ErrorHandlerTest {
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
     assertThat(response.getHeaders().getCacheControl()).contains("no-store");
-    assertThat(response.getBody()).isEqualTo(ErrorResponse.from(ErrorDefinition.DOWNSTREAM_FAILURE));
+    assertThat(response.getBody())
+        .isEqualTo(ErrorResponse.from(ErrorDefinition.DOWNSTREAM_FAILURE));
     assertThat(response.getBody().description())
         .doesNotContain("downstream")
         .doesNotContain("sensitive data");

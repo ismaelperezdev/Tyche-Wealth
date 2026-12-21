@@ -66,9 +66,11 @@ public class AuthController {
   }
 
   @PostMapping(AuthApiConstants.VERIFY_LOGIN_DEVICE_PATH)
-  public ResponseEntity<Void> verifyLoginDevice(@RequestBody VerificationTokenRequest request) {
+  public ResponseEntity<Void> verifyLoginDevice(
+      @RequestBody VerificationTokenRequest request, HttpServletRequest servletRequest) {
     return authenticationService.verifyLoginDevice(
-        authMapper.toVerificationTokenRequestDto(request));
+        authMapper.toVerificationTokenRequestDto(request),
+        trustedDeviceToken(servletRequest.getHeader(HttpHeaders.COOKIE)));
   }
 
   @PostMapping(AuthApiConstants.FORGOT_PASSWORD_PATH)

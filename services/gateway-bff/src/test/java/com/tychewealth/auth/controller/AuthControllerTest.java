@@ -5,8 +5,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.tychewealth.auth.service.BffAuthenticationService;
 import com.tychewealth.auth.mapper.AuthMapper;
+import com.tychewealth.auth.service.BffAuthenticationService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.CacheControl;
@@ -22,7 +22,8 @@ class AuthControllerTest {
     HttpServletRequest request = mock(HttpServletRequest.class);
     when(authenticationService.logout(request))
         .thenReturn(ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build());
-    AuthController controller = new AuthController(authenticationService, mock(AuthMapper.class), false);
+    AuthController controller =
+        new AuthController(authenticationService, mock(AuthMapper.class), false);
 
     ResponseEntity<Void> response = controller.logout(request);
 

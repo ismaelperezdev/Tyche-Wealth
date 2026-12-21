@@ -121,15 +121,16 @@ class BffAuthenticationServiceTest {
   @Test
   void verifyLoginDeviceForwardsTrustedDeviceCookieWithoutCaching() {
     VerificationTokenRequestDto request = new VerificationTokenRequestDto("verification-secret");
-    when(userClient.verifyLoginDevice(request))
+    when(userClient.verifyLoginDevice(request, "device-secret"))
         .thenReturn(
             ResponseEntity.noContent()
                 .header(HttpHeaders.SET_COOKIE, "trusted_device=device-secret; HttpOnly")
                 .build());
 
-    ResponseEntity<Void> response = authenticationService.verifyLoginDevice(request);
+    ResponseEntity<Void> response =
+        authenticationService.verifyLoginDevice(request, "device-secret");
 
-    verify(userClient).verifyLoginDevice(request);
+    verify(userClient).verifyLoginDevice(request, "device-secret");
     assertThat(response.getStatusCode().value()).isEqualTo(204);
     assertThat(response.getHeaders().getCacheControl()).contains("no-store");
     assertThat(response.getHeaders().getFirst(HttpHeaders.SET_COOKIE))
@@ -193,6 +194,68 @@ class BffAuthenticationServiceTest {
     assertThat(updated.accessToken()).isEqualTo("new-access");
     assertThat(updated.refreshToken()).isEqualTo("new-refresh");
     assertThat(updated.user()).isEqualTo(user);
+  }
+
+  @Test
+  void loginWaitsForRefreshAndCommitsItsOwnAuthenticationAfterward() throws Exception {
+    var session = authenticatedSession();
+    HttpServletRequest refreshRequest = requestFor(session);
+    CountDownLatch refreshReachedUserService = new CountDownLatch(1);
+    CountDownLatch allowRefreshToFinish = new CountDownLatch(1);
+    when(userClient.refresh(new RefreshTokenRequestDto("refresh-secret")))
+        .thenAnswer(
+            invocation -> {
+              refreshReachedUserService.countDown();
+              if (!allowRefreshToFinish.await(5, TimeUnit.SECONDS)) {
+                throw new AssertionError("Timed out waiting to finish refresh");
+              }
+              return ResponseEntity.ok(
+                  new RefreshTokenResponseDto("Bearer", "rotated-access", 900, "rotated-refresh"));
+            });
+
+    LoginRequestDto loginRequest = new LoginRequestDto("investor-b@example.com", "password");
+    UserResponseDto userB =
+        new UserResponseDto(2L, "investor-b@example.com", "investor-b", LocalDateTime.now());
+    LoginResponseDto loginResponse =
+        new LoginResponseDto("Bearer", "access-b", "refresh-b", 900, userB);
+    when(userClient.login(loginRequest, null)).thenReturn(ResponseEntity.ok(loginResponse));
+    CountDownLatch loginReachedSession = new CountDownLatch(1);
+    AtomicReference<Thread> loginThread = new AtomicReference<>();
+    HttpServletRequest loginServletRequest = org.mockito.Mockito.mock(HttpServletRequest.class);
+    when(loginServletRequest.getSession())
+        .thenAnswer(
+            invocation -> {
+              loginThread.set(Thread.currentThread());
+              loginReachedSession.countDown();
+              return session;
+            });
+    MockHttpServletResponse loginServletResponse = new MockHttpServletResponse();
+    ExecutorService executor = Executors.newFixedThreadPool(2);
+    try {
+      var refresh = executor.submit(() -> authenticationService.refresh(refreshRequest));
+      assertThat(refreshReachedUserService.await(5, TimeUnit.SECONDS)).isTrue();
+      var login =
+          executor.submit(
+              () ->
+                  authenticationService.login(
+                      loginRequest, null, loginServletRequest, loginServletResponse));
+      assertThat(loginReachedSession.await(5, TimeUnit.SECONDS)).isTrue();
+      awaitBlocked(loginThread.get(), Duration.ofSeconds(5));
+      allowRefreshToFinish.countDown();
+
+      assertThat(refresh.get(5, TimeUnit.SECONDS).getStatusCode().value()).isEqualTo(200);
+      assertThat(login.get(5, TimeUnit.SECONDS).getBody()).isEqualTo(loginResponse);
+    } finally {
+      allowRefreshToFinish.countDown();
+      executor.shutdownNow();
+    }
+
+    verify(userClient).login(loginRequest, null);
+    BffAuthentication updated =
+        (BffAuthentication) session.getAttribute(BffAuthentication.SESSION_ATTRIBUTE);
+    assertThat(updated.accessToken()).isEqualTo("access-b");
+    assertThat(updated.refreshToken()).isEqualTo("refresh-b");
+    assertThat(updated.user()).isEqualTo(userB);
   }
 
   @Test

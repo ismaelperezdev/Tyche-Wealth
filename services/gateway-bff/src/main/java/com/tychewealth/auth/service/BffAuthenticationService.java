@@ -2,8 +2,8 @@ package com.tychewealth.auth.service;
 
 import static com.tychewealth.shared.logging.LogConstants.AUTH;
 import static com.tychewealth.shared.logging.LogConstants.LOGOUT_ACTION;
-import static com.tychewealth.shared.logging.LogConstants.REQUEST_FAILURE;
 import static com.tychewealth.shared.logging.LogConstants.REFRESH_ACTION;
+import static com.tychewealth.shared.logging.LogConstants.REQUEST_FAILURE;
 import static com.tychewealth.shared.logging.LogConstants.SESSION_ALREADY_INVALIDATED;
 import static com.tychewealth.shared.logging.LogConstants.TOKEN_REVOCATION_FAILURE_MESSAGE;
 
@@ -53,34 +53,39 @@ public class BffAuthenticationService {
       String trustedDeviceToken,
       HttpServletRequest servletRequest,
       HttpServletResponse servletResponse) {
-    ResponseEntity<LoginResponseDto> response = userClient.login(request, trustedDeviceToken);
-    LoginResponseDto body =
-        Objects.requireNonNull(response.getBody(), "Login response body is required");
-
-    servletRequest.changeSessionId();
     var session = servletRequest.getSession();
-    session.setAttribute(
-        BffAuthentication.SESSION_ATTRIBUTE,
-        new BffAuthentication(body.accessToken(), body.refreshToken(), body.user()));
-    sessionLifetime.recordAuthentication(session);
+    synchronized (session) {
+      requireValidSession(session);
+      ResponseEntity<LoginResponseDto> response = userClient.login(request, trustedDeviceToken);
+      LoginResponseDto body =
+          Objects.requireNonNull(response.getBody(), "Login response body is required");
+      requireValidSession(session);
 
-    var authentication =
-        UsernamePasswordAuthenticationToken.authenticated(
-            body.user().email(), null, java.util.List.of());
-    var context = SecurityContextHolder.createEmptyContext();
-    context.setAuthentication(authentication);
-    SecurityContextHolder.setContext(context);
-    session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, context);
-    new HttpSessionCsrfTokenRepository().saveToken(null, servletRequest, servletResponse);
+      servletRequest.changeSessionId();
+      session.setAttribute(
+          BffAuthentication.SESSION_ATTRIBUTE,
+          new BffAuthentication(body.accessToken(), body.refreshToken(), body.user()));
+      sessionLifetime.recordAuthentication(session);
 
-    ResponseEntity.BodyBuilder result =
-        ResponseEntity.status(response.getStatusCode())
-            .cacheControl(org.springframework.http.CacheControl.noStore());
-    String setCookie = response.getHeaders().getFirst(HttpHeaders.SET_COOKIE);
-    if (StringUtils.hasText(setCookie)) {
-      result.header(HttpHeaders.SET_COOKIE, setCookie);
+      var authentication =
+          UsernamePasswordAuthenticationToken.authenticated(
+              body.user().email(), null, java.util.List.of());
+      var context = SecurityContextHolder.createEmptyContext();
+      context.setAuthentication(authentication);
+      SecurityContextHolder.setContext(context);
+      session.setAttribute(
+          HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, context);
+      new HttpSessionCsrfTokenRepository().saveToken(null, servletRequest, servletResponse);
+
+      ResponseEntity.BodyBuilder result =
+          ResponseEntity.status(response.getStatusCode())
+              .cacheControl(org.springframework.http.CacheControl.noStore());
+      String setCookie = response.getHeaders().getFirst(HttpHeaders.SET_COOKIE);
+      if (StringUtils.hasText(setCookie)) {
+        result.header(HttpHeaders.SET_COOKIE, setCookie);
+      }
+      return result.body(body);
     }
-    return result.body(body);
   }
 
   public ResponseEntity<UserResponseDto> register(RegisterRequestDto request) {
@@ -94,8 +99,9 @@ public class BffAuthenticationService {
     return forwardVerificationResponse(userClient.verifyRegistration(request));
   }
 
-  public ResponseEntity<Void> verifyLoginDevice(VerificationTokenRequestDto request) {
-    return forwardVerificationResponse(userClient.verifyLoginDevice(request));
+  public ResponseEntity<Void> verifyLoginDevice(
+      VerificationTokenRequestDto request, String trustedDeviceToken) {
+    return forwardVerificationResponse(userClient.verifyLoginDevice(request, trustedDeviceToken));
   }
 
   public ResponseEntity<Void> forgotPassword(ForgotPasswordRequestDto request) {
@@ -126,8 +132,7 @@ public class BffAuthenticationService {
     }
 
     synchronized (session) {
-      BffAuthentication current =
-          sessionAuthentication(session, REFRESH_ACTION);
+      BffAuthentication current = sessionAuthentication(session, REFRESH_ACTION);
       if (current == null) {
         throw new AuthenticationCredentialsNotFoundException("Authentication is required");
       }
@@ -184,13 +189,20 @@ public class BffAuthenticationService {
         .build();
   }
 
-  private BffAuthentication sessionAuthentication(
-      HttpSession session, String action) {
+  private BffAuthentication sessionAuthentication(HttpSession session, String action) {
     try {
       return (BffAuthentication) session.getAttribute(BffAuthentication.SESSION_ATTRIBUTE);
     } catch (IllegalStateException exception) {
       log.debug(SESSION_ALREADY_INVALIDATED, AUTH, action, exception);
       return null;
+    }
+  }
+
+  private void requireValidSession(HttpSession session) {
+    try {
+      session.getCreationTime();
+    } catch (IllegalStateException exception) {
+      throw new AuthenticationCredentialsNotFoundException("Authentication is required", exception);
     }
   }
 

@@ -139,9 +139,7 @@ class AuthControllerIntegrationTest {
         .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
         .andExpect(jsonPath("$.code").value("TYCHE-101"))
         .andExpect(jsonPath("$.type").value("AUTH_LOGIN_INVALID_CREDENTIALS"))
-        .andExpect(
-            jsonPath("$.description")
-                .value("The provided login credentials are invalid"));
+        .andExpect(jsonPath("$.description").value("The provided login credentials are invalid"));
   }
 
   @Test
@@ -163,7 +161,8 @@ class AuthControllerIntegrationTest {
         .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
         .andExpect(jsonPath("$.code").value("BFF-005"))
         .andExpect(jsonPath("$.type").value("SERVICE_ERROR"))
-        .andExpect(jsonPath("$.description").value("Something went wrong. Please try again later."));
+        .andExpect(
+            jsonPath("$.description").value("Something went wrong. Please try again later."));
   }
 
   @Test
@@ -189,7 +188,8 @@ class AuthControllerIntegrationTest {
 
   @Test
   void verifyLoginDeviceForwardsTokenAndTrustedDeviceCookie() throws Exception {
-    when(userClient.verifyLoginDevice(new VerificationTokenRequestDto(TEST_DEVICE_TOKEN)))
+    when(userClient.verifyLoginDevice(
+            new VerificationTokenRequestDto(TEST_DEVICE_TOKEN), "device-secret"))
         .thenReturn(
             org.springframework.http.ResponseEntity.noContent()
                 .header(HttpHeaders.SET_COOKIE, TEST_TRUSTED_DEVICE_COOKIE)
@@ -199,13 +199,15 @@ class AuthControllerIntegrationTest {
         .perform(
             post(VERIFY_LOGIN_DEVICE_PATH)
                 .with(csrf())
+                .header(HttpHeaders.COOKIE, "other=value; trusted_device=device-secret")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"token\":\"device-token\"}"))
         .andExpect(status().isNoContent())
         .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
         .andExpect(header().string(HttpHeaders.SET_COOKIE, TEST_TRUSTED_DEVICE_COOKIE));
 
-    verify(userClient).verifyLoginDevice(new VerificationTokenRequestDto(TEST_DEVICE_TOKEN));
+    verify(userClient)
+        .verifyLoginDevice(new VerificationTokenRequestDto(TEST_DEVICE_TOKEN), "device-secret");
   }
 
   @Test
@@ -339,8 +341,9 @@ class AuthControllerIntegrationTest {
         .perform(
             post(REFRESH_PATH)
                 .session(session)
-                .with(org.springframework.security.test.web.servlet.request
-                    .SecurityMockMvcRequestPostProcessors.user(TEST_USERNAME))
+                .with(
+                    org.springframework.security.test.web.servlet.request
+                        .SecurityMockMvcRequestPostProcessors.user(TEST_USERNAME))
                 .with(csrf()))
         .andExpect(status().isUnauthorized())
         .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))

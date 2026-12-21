@@ -121,8 +121,6 @@ public class ErrorHandler {
 
   private ResponseEntity<ErrorResponse> errorResponse(
       ErrorResponse errorResponse, HttpStatusCode status) {
-    return ResponseEntity.status(status)
-        .cacheControl(CacheControl.noStore())
-        .body(errorResponse);
+    return ResponseEntity.status(status).cacheControl(CacheControl.noStore()).body(errorResponse);
   }
 }
