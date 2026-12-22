@@ -5,6 +5,8 @@ import com.tychewealth.shared.error.handler.ErrorDefinition;
 import com.tychewealth.shared.error.handler.ErrorHandler;
 import com.tychewealth.shared.security.controller.CsrfTokenController;
 import com.tychewealth.shared.session.BffAbsoluteSessionExpirationFilter;
+import com.tychewealth.shared.session.BffSessionCookieHelper;
+import com.tychewealth.shared.session.BffSessionHelper;
 import com.tychewealth.shared.session.BffSessionLifetime;
 import com.tychewealth.shared.session.SessionCapacityExceptionFilter;
 import java.time.Clock;
@@ -26,6 +28,17 @@ import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 @Configuration(proxyBeanMethods = false)
 @EnableWebSecurity
 public class BffSecurityConfiguration {
+
+  @Bean
+  BffSessionCookieHelper bffSessionCookieHelper(
+      @Value("${server.servlet.session.cookie.secure:true}") boolean secureSessionCookie) {
+    return new BffSessionCookieHelper(secureSessionCookie);
+  }
+
+  @Bean
+  BffSessionHelper bffSessionHelper() {
+    return new BffSessionHelper();
+  }
 
   @Bean
   BffSessionLifetime bffSessionLifetime(

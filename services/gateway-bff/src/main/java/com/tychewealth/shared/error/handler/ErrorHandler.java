@@ -1,5 +1,8 @@
 package com.tychewealth.shared.error.handler;
 
+import static com.tychewealth.shared.logging.LogConstants.DOWNSTREAM;
+import static com.tychewealth.shared.logging.LogConstants.GENERIC_BFF_ERROR_FALLBACK;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletResponse;
@@ -75,7 +78,9 @@ public class ErrorHandler {
   public ResponseEntity<ErrorResponse> handleDownstreamClientFailure(
       RestClientException exception) {
     log.warn(
-        "Downstream client failed; using generic BFF error ({})",
+        "{} client failed; {} ({})",
+        DOWNSTREAM,
+        GENERIC_BFF_ERROR_FALLBACK,
         exception.getClass().getSimpleName());
     return errorResponse(
         ErrorResponse.from(ErrorDefinition.DOWNSTREAM_FAILURE),
@@ -93,12 +98,17 @@ public class ErrorHandler {
       }
     } catch (IOException exception) {
       log.warn(
-          "Downstream error response could not be parsed; using generic BFF error ({})",
+          "{} error response could not be parsed; {} ({})",
+          DOWNSTREAM,
+          GENERIC_BFF_ERROR_FALLBACK,
           exception.getClass().getSimpleName());
       return ErrorResponse.from(ErrorDefinition.DOWNSTREAM_REQUEST_REJECTED);
     }
 
-    log.warn("Downstream error response was missing expected fields; using generic BFF error");
+    log.warn(
+        "{} error response was missing expected fields; {}",
+        DOWNSTREAM,
+        GENERIC_BFF_ERROR_FALLBACK);
     return ErrorResponse.from(ErrorDefinition.DOWNSTREAM_REQUEST_REJECTED);
   }
 
