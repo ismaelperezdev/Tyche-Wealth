@@ -113,6 +113,18 @@ class BffSessionHelperTest {
   }
 
   @Test
+  void requireAuthenticationTranslatesSessionInvalidatedWhileReadingAuthentication() {
+    HttpSession session = mock(HttpSession.class);
+    IllegalStateException cause = new IllegalStateException("Session has been invalidated");
+    when(session.getAttribute(BffAuthentication.SESSION_ATTRIBUTE)).thenThrow(cause);
+
+    assertThatThrownBy(() -> sessionHelper.requireAuthentication(session))
+        .isInstanceOf(AuthenticationCredentialsNotFoundException.class)
+        .hasMessage(ErrorDefinition.UNAUTHORIZED.description())
+        .hasCause(cause);
+  }
+
+  @Test
   void requireValidSessionAcceptsValidSession() {
     MockHttpSession session = new MockHttpSession();
 
@@ -148,5 +160,19 @@ class BffSessionHelperTest {
     assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
     assertThatThrownBy(() -> session.getAttribute("session-data"))
         .isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  void invalidateSessionClearsSecurityContextWhenSessionWasAlreadyInvalidated() {
+    MockHttpSession session = new MockHttpSession();
+    session.invalidate();
+    var context = SecurityContextHolder.createEmptyContext();
+    context.setAuthentication(
+        UsernamePasswordAuthenticationToken.authenticated("investor", null, List.of()));
+    SecurityContextHolder.setContext(context);
+
+    assertThatCode(() -> sessionHelper.invalidateSession(session)).doesNotThrowAnyException();
+    assertThat(SecurityContextHolder.getContext()).isNotSameAs(context);
+    assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
   }
 }
