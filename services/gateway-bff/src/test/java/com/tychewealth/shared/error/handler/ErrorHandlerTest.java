@@ -17,6 +17,15 @@ class ErrorHandlerTest {
   private final ErrorHandler handler = new ErrorHandler(new ObjectMapper());
 
   @Test
+  void mapsMissingAuthenticationToTheUnauthorizedErrorDefinition() {
+    var response = handler.handleAuthenticationFailure();
+
+    assertThat(response.getStatusCode()).isEqualTo(ErrorDefinition.UNAUTHORIZED.status());
+    assertThat(response.getHeaders().getCacheControl()).contains("no-store");
+    assertThat(response.getBody()).isEqualTo(ErrorResponse.from(ErrorDefinition.UNAUTHORIZED));
+  }
+
+  @Test
   void preservesStructuredDownstreamClientError() {
     HttpClientErrorException exception =
         responseException(
@@ -45,6 +54,7 @@ class ErrorHandlerTest {
     var response = handler.handleDownstreamResponse(exception);
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(response.getHeaders().getCacheControl()).contains("no-store");
     assertThat(response.getBody())
         .isEqualTo(ErrorResponse.from(ErrorDefinition.DOWNSTREAM_REQUEST_REJECTED));
     assertThat(response.getBody().description()).doesNotContain("downstream");
@@ -63,6 +73,7 @@ class ErrorHandlerTest {
     var response = handler.handleDownstreamResponse(exception);
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
+    assertThat(response.getHeaders().getCacheControl()).contains("no-store");
     assertThat(response.getBody())
         .isEqualTo(ErrorResponse.from(ErrorDefinition.DOWNSTREAM_FAILURE));
     assertThat(response.getBody().description())
@@ -79,8 +90,10 @@ class ErrorHandlerTest {
         handler.handleDownstreamAccessFailure(new ResourceAccessException("connection failed"));
 
     assertThat(timeout.getStatusCode()).isEqualTo(HttpStatus.GATEWAY_TIMEOUT);
+    assertThat(timeout.getHeaders().getCacheControl()).contains("no-store");
     assertThat(timeout.getBody()).isEqualTo(ErrorResponse.from(ErrorDefinition.DOWNSTREAM_TIMEOUT));
     assertThat(unavailable.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+    assertThat(unavailable.getHeaders().getCacheControl()).contains("no-store");
     assertThat(unavailable.getBody())
         .isEqualTo(ErrorResponse.from(ErrorDefinition.DOWNSTREAM_UNAVAILABLE));
   }

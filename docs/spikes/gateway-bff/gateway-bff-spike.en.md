@@ -217,8 +217,8 @@ Open implementation decisions will be resolved in the story listed below, before
 3. **BFF-03 — Client IP and User Service rate limits:** obtain the IP at the BFF and forward it in an internal header; configure the existing resolver and test that browser-supplied headers are not trusted. In local development, identify the BFF with an internal secret configured outside the source code.
 4. **BFF-04 — Browser session and security:** implement Spring Security with `HttpSession` and the policies agreed below before login.
 5. **BFF-05 — AuthApi:** implement the BFF endpoints corresponding to `AuthApi`: login, per-session serialized refresh, logout, registration, verification, verification resend, and password recovery/reset. Propagate `trusted_device`, translate User Service errors while preserving their structured contract when safe, and return generic BFF errors for upstream failures as agreed below. Apply the best-effort revocation policy as well.
-6. **BFF-06 — Cross-service safe integration:** define and propagate a correlation ID to User Service and Portfolio, with safe logging that excludes credentials, tokens, and downstream bodies. Verify that the common failure/timeout policy covers integrations outside `AuthApi` without exposing internal details.
-7. **BFF-07 — UserApi:** refine and expose the planned `UserApi` profile/account operations, including trusted-device management; define the allowlist required by frontend flows.
+6. **BFF-06 — Cross-service safe integration:** apply the common failure/timeout policy outside `AuthApi` without exposing internal details. Maintain safe logging that excludes credentials, tokens, and downstream bodies. Cross-service correlation is a future improvement outside the MVP.
+7. **BFF-07 — UserApi:** expose the agreed allowlist: retrieve/update the current profile, change password, delete the account, list trusted devices, and revoke a trusted device.
 8. **BFF-08 — PortfolioApi and read APIs:** refine and expose the planned reads, such as portfolios, valuation, and market data; define the allowlist for these routes and the downstream operations they require.
 9. **BFF-09 — Portfolio write and import APIs:** refine and expose portfolio/asset creation and updates, file import, and import-result retrieval, preserving payload limits and appropriate timeouts; define the allowlist for these routes.
 10. **BFF-10 — Frontend integration by flow:** switch each flow to the BFF and test it end to end; never return Tyche tokens to JavaScript.
@@ -229,8 +229,8 @@ Open implementation decisions will be resolved in the story listed below, before
 The following questions are intentionally left open for resolution in the indicated stories:
 
 - **BFF-02 — Initial downstream operations:** which User Service and Portfolio operations the initial frontend flows need, so client contracts stay limited to what is required.
-- **BFF-06 / BFF-07 / BFF-08 / BFF-09 — Allowlist:** which exact routes and operations each frontend flow/screen needs. Refine this per story rather than copying APIs the UI will not use.
-- **BFF-06 — Cross-service correlation and observability:** correlation-ID format and propagation to User Service and Portfolio; logs that support failure diagnosis without exposing internal bodies, credentials, or tokens. The `AuthApi` error contract is specified under BFF-05.
+- **BFF-08 / BFF-09 — Allowlist:** which exact routes and operations each frontend flow/screen needs. Refine this per story rather than copying APIs the UI will not use. The BFF-07 allowlist is agreed and implemented.
+- **BFF-06 — Correlation:** whether and how to add cross-service correlation remains a future improvement. The current implementation deliberately does not propagate correlation IDs; safe failure handling is covered by the shared handler and a User route integration test.
 
 VPS, Cloudflare/WAF, and trust in external proxies are explicitly deferred until production and do not block local BFF development.
 
@@ -274,6 +274,16 @@ These decisions define behavior to implement, not functionality already availabl
 - Before public deployment: configure and verify the ingress/WAF rate limit for public session-creating endpoints and ensure there is no direct route to the BFF that bypasses it.
 - BFF-04: the CSRF route is `/api/csrf`; the native Tomcat session cap and its accepted transient concurrency race are implemented.
 - BFF-05 (`AuthApi`): endpoints and downstream auth-error translation are implemented. Asynchronous expiration revocation remains: retain required tokens before discarding them and specify capacity, timeout, and executor-rejection handling.
-- BFF-06: cross-service correlation and observability remain, along with verifying the common failure/timeout policy outside `AuthApi`.
-- BFF-07 (`UserApi`): the planned profile/account and trusted-device management operations remain to be refined and implemented.
+- BFF-06: the common `ErrorHandler` maps downstream failures and logs only safe metadata. A User route integration test verifies downstream error translation outside `AuthApi`, including timeout, availability, and generic failures. Correlation-ID implementation and propagation are not included.
+- Future, outside the MVP: evaluate request correlation across the BFF, User Service, and Portfolio when diagnostic needs justify it. Deferred to avoid cross-service complexity without sufficient current need. No header, format, or propagation mechanism is selected yet; consider a correlation ID or distributed tracing when addressing this improvement.
+- BFF-07 (`UserApi`): implemented allowlist: `GET /api/user/me`, `PATCH /api/user/me`, `PATCH /api/user/me/password`, `DELETE /api/user/me`, `GET /api/user/me/trusted-devices`, and `DELETE /api/user/me/trusted-devices/{deviceId}`. Controller unit/integration tests cover response contracts, security, cookies, and downstream errors. User Service remains responsible for account business validation.
 - Future: evaluate excluding polling from idle renewal using actual endpoints, without frontend human-activity detection. Revisit storage and coordination before introducing replicas: a per-instance cap is not a Kubernetes-wide cap.
+
+### Discovered defect — request identity and authentication replacement (open)
+
+- **Severity: high.** A User request admitted for account A can overlap a successful login as B on the same `HttpSession`. `login()` rotates the ID and replaces authentication; `BffUserService` can subsequently read B's bearer token and execute the operation against that account. For `DELETE /api/user/me`, this can delete account B; the other allowlisted User operations are affected as well.
+- `synchronized (session)` serializes services but does not bind the filters' earlier authorization decision to the credentials selected under the lock. Clearing the CSRF token does not withdraw a request that already passed validation. This is distinct from the transient session-capacity race accepted in BFF-04.
+- **Required before merge:** preserve the admitted request identity and authentication generation and, under the lock, reject the request before calling User Service if they no longer match current authentication. The proposal is to change the generation on every successful login (including the same account) and retain it during a normal refresh; the concrete mechanism still requires design and implementation.
+- Add deterministic overlap tests: a request admitted before replacement must not use the successor bearer or affect its account; also cover a new login to the same account and refresh without a generation change.
+- A correlation ID only helps diagnosis; it neither binds the request to its identity nor fixes the race. Cross-service correlation remains outside the scope of this correction.
+- **Status:** defect confirmed by code inspection; correction and regression tests remain pending. BFF-07 routes are implemented, but the change must not be considered merge-ready while this defect remains.

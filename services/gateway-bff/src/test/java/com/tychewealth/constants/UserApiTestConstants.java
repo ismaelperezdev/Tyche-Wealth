@@ -1,0 +1,12 @@
+package com.tychewealth.constants;
+
+public final class UserApiTestConstants {
+  public static final String TEST_USER_ACCESS_TOKEN = "access-token";
+  public static final String TEST_USER_REFRESH_TOKEN = "refresh-token";
+  public static final String TEST_TRUSTED_DEVICE_TOKEN = "trusted-token";
+  public static final String TEST_USER_UPDATED_USERNAME = "updated-investor";
+  public static final String TEST_CURRENT_PASSWORD = "old-password";
+  public static final String TEST_USER_PASSWORD = "NewPassword1!";
+
+  private UserApiTestConstants() {}
+}

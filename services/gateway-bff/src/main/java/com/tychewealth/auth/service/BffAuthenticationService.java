@@ -2,12 +2,12 @@ package com.tychewealth.auth.service;
 
 import static com.tychewealth.shared.logging.LogConstants.AUTH;
 import static com.tychewealth.shared.logging.LogConstants.LOGOUT_ACTION;
-import static com.tychewealth.shared.logging.LogConstants.REFRESH_ACTION;
 import static com.tychewealth.shared.logging.LogConstants.REQUEST_FAILURE;
 import static com.tychewealth.shared.logging.LogConstants.SESSION_ALREADY_INVALIDATED;
 import static com.tychewealth.shared.logging.LogConstants.TOKEN_REVOCATION_FAILURE_MESSAGE;
 
 import com.tychewealth.auth.session.BffAuthentication;
+import com.tychewealth.shared.session.BffSessionHelper;
 import com.tychewealth.shared.session.BffSessionLifetime;
 import com.tychewealth.userclient.UserClient;
 import com.tychewealth.userclient.dto.auth.request.ForgotPasswordRequestDto;
@@ -24,10 +24,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.util.Objects;
+import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
@@ -41,25 +41,28 @@ import org.springframework.web.client.RestClientResponseException;
 @Slf4j
 public class BffAuthenticationService {
   private final UserClient userClient;
+  private final BffSessionHelper sessionHelper;
   private final BffSessionLifetime sessionLifetime;
 
-  public BffAuthenticationService(UserClient userClient, BffSessionLifetime sessionLifetime) {
+  public BffAuthenticationService(
+      UserClient userClient, BffSessionHelper sessionHelper, BffSessionLifetime sessionLifetime) {
     this.userClient = Objects.requireNonNull(userClient);
+    this.sessionHelper = Objects.requireNonNull(sessionHelper);
     this.sessionLifetime = Objects.requireNonNull(sessionLifetime);
   }
 
-  public ResponseEntity<LoginResponseDto> login(
+  public BffLoginResult login(
       LoginRequestDto request,
       String trustedDeviceToken,
       HttpServletRequest servletRequest,
       HttpServletResponse servletResponse) {
     var session = servletRequest.getSession();
     synchronized (session) {
-      requireValidSession(session);
+      sessionHelper.requireValidSession(session);
       ResponseEntity<LoginResponseDto> response = userClient.login(request, trustedDeviceToken);
       LoginResponseDto body =
           Objects.requireNonNull(response.getBody(), "Login response body is required");
-      requireValidSession(session);
+      sessionHelper.requireValidSession(session);
 
       servletRequest.changeSessionId();
       session.setAttribute(
@@ -77,65 +80,40 @@ public class BffAuthenticationService {
           HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, context);
       new HttpSessionCsrfTokenRepository().saveToken(null, servletRequest, servletResponse);
 
-      ResponseEntity.BodyBuilder result =
-          ResponseEntity.status(response.getStatusCode())
-              .cacheControl(org.springframework.http.CacheControl.noStore());
-      String setCookie = response.getHeaders().getFirst(HttpHeaders.SET_COOKIE);
-      if (StringUtils.hasText(setCookie)) {
-        result.header(HttpHeaders.SET_COOKIE, setCookie);
-      }
-      return result.body(body);
+      return new BffLoginResult(body, trustedDeviceCookie(response));
     }
   }
 
-  public ResponseEntity<UserResponseDto> register(RegisterRequestDto request) {
+  public UserResponseDto register(RegisterRequestDto request) {
     ResponseEntity<UserResponseDto> response = userClient.register(request);
-    return ResponseEntity.status(response.getStatusCode())
-        .cacheControl(org.springframework.http.CacheControl.noStore())
-        .body(response.getBody());
+    return Objects.requireNonNull(response.getBody(), "Registration response body is required");
   }
 
-  public ResponseEntity<Void> verifyRegistration(VerificationTokenRequestDto request) {
-    return forwardVerificationResponse(userClient.verifyRegistration(request));
+  public Optional<String> verifyRegistration(VerificationTokenRequestDto request) {
+    return trustedDeviceCookie(userClient.verifyRegistration(request));
   }
 
-  public ResponseEntity<Void> verifyLoginDevice(
+  public Optional<String> verifyLoginDevice(
       VerificationTokenRequestDto request, String trustedDeviceToken) {
-    return forwardVerificationResponse(userClient.verifyLoginDevice(request, trustedDeviceToken));
+    return trustedDeviceCookie(userClient.verifyLoginDevice(request, trustedDeviceToken));
   }
 
-  public ResponseEntity<Void> forgotPassword(ForgotPasswordRequestDto request) {
-    ResponseEntity<Void> response = userClient.forgotPassword(request);
-    return ResponseEntity.status(response.getStatusCode())
-        .cacheControl(org.springframework.http.CacheControl.noStore())
-        .build();
+  public void forgotPassword(ForgotPasswordRequestDto request) {
+    userClient.forgotPassword(request);
   }
 
-  public ResponseEntity<Void> resetPassword(ResetPasswordRequestDto request) {
-    ResponseEntity<Void> response = userClient.resetPassword(request);
-    return ResponseEntity.status(response.getStatusCode())
-        .cacheControl(org.springframework.http.CacheControl.noStore())
-        .build();
+  public void resetPassword(ResetPasswordRequestDto request) {
+    userClient.resetPassword(request);
   }
 
-  public ResponseEntity<Void> resendVerificationEmail(ResendVerificationEmailRequestDto request) {
-    ResponseEntity<Void> response = userClient.resendVerificationEmail(request);
-    return ResponseEntity.status(response.getStatusCode())
-        .cacheControl(org.springframework.http.CacheControl.noStore())
-        .build();
+  public void resendVerificationEmail(ResendVerificationEmailRequestDto request) {
+    userClient.resendVerificationEmail(request);
   }
 
-  public ResponseEntity<Void> refresh(HttpServletRequest servletRequest) {
-    var session = servletRequest.getSession(false);
-    if (session == null) {
-      throw new AuthenticationCredentialsNotFoundException("Authentication is required");
-    }
-
+  public void refresh(HttpServletRequest servletRequest) {
+    var session = sessionHelper.requireSession(servletRequest);
     synchronized (session) {
-      BffAuthentication current = sessionAuthentication(session, REFRESH_ACTION);
-      if (current == null) {
-        throw new AuthenticationCredentialsNotFoundException("Authentication is required");
-      }
+      BffAuthentication current = sessionHelper.requireAuthentication(session);
 
       ResponseEntity<RefreshTokenResponseDto> response =
           userClient.refresh(new RefreshTokenRequestDto(current.refreshToken()));
@@ -144,13 +122,10 @@ public class BffAuthenticationService {
       session.setAttribute(
           BffAuthentication.SESSION_ATTRIBUTE,
           new BffAuthentication(body.accessToken(), body.refreshToken(), current.user()));
-      return ResponseEntity.status(response.getStatusCode())
-          .cacheControl(org.springframework.http.CacheControl.noStore())
-          .build();
     }
   }
 
-  public ResponseEntity<Void> logout(HttpServletRequest servletRequest) {
+  public void logout(HttpServletRequest servletRequest) {
     var session = servletRequest.getSession(false);
     if (session != null) {
       synchronized (session) {
@@ -183,10 +158,6 @@ public class BffAuthenticationService {
     } else {
       SecurityContextHolder.clearContext();
     }
-
-    return ResponseEntity.noContent()
-        .cacheControl(org.springframework.http.CacheControl.noStore())
-        .build();
   }
 
   private BffAuthentication sessionAuthentication(HttpSession session, String action) {
@@ -198,22 +169,8 @@ public class BffAuthenticationService {
     }
   }
 
-  private void requireValidSession(HttpSession session) {
-    try {
-      session.getCreationTime();
-    } catch (IllegalStateException exception) {
-      throw new AuthenticationCredentialsNotFoundException("Authentication is required", exception);
-    }
-  }
-
-  private ResponseEntity<Void> forwardVerificationResponse(ResponseEntity<Void> response) {
-    ResponseEntity.BodyBuilder result =
-        ResponseEntity.status(response.getStatusCode())
-            .cacheControl(org.springframework.http.CacheControl.noStore());
+  private Optional<String> trustedDeviceCookie(ResponseEntity<?> response) {
     String setCookie = response.getHeaders().getFirst(HttpHeaders.SET_COOKIE);
-    if (StringUtils.hasText(setCookie)) {
-      result.header(HttpHeaders.SET_COOKIE, setCookie);
-    }
-    return result.build();
+    return StringUtils.hasText(setCookie) ? Optional.of(setCookie) : Optional.empty();
   }
 }

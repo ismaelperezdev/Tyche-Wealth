@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.tychewealth.auth.session.BffAuthentication;
+import com.tychewealth.shared.session.BffSessionHelper;
 import com.tychewealth.shared.session.BffSessionLifetime;
 import com.tychewealth.userclient.UserClient;
 import com.tychewealth.userclient.dto.auth.request.ForgotPasswordRequestDto;
@@ -24,6 +25,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -43,65 +45,57 @@ class BffAuthenticationServiceTest {
   private final BffSessionLifetime sessionLifetime =
       new BffSessionLifetime(Duration.ofHours(8), Clock.systemUTC());
   private final BffAuthenticationService authenticationService =
-      new BffAuthenticationService(userClient, sessionLifetime);
+      new BffAuthenticationService(userClient, new BffSessionHelper(), sessionLifetime);
 
   @Test
-  void forgotPasswordForwardsRequestAndDoesNotCacheResponse() {
+  void forgotPasswordForwardsRequest() {
     ForgotPasswordRequestDto request = new ForgotPasswordRequestDto("investor@example.com");
     when(userClient.forgotPassword(request)).thenReturn(ResponseEntity.noContent().build());
 
-    ResponseEntity<Void> response = authenticationService.forgotPassword(request);
+    authenticationService.forgotPassword(request);
 
     verify(userClient).forgotPassword(request);
-    assertThat(response.getStatusCode().value()).isEqualTo(204);
-    assertThat(response.getHeaders().getCacheControl()).contains("no-store");
   }
 
   @Test
-  void resetPasswordForwardsRequestAndDoesNotCacheResponse() {
+  void resetPasswordForwardsRequest() {
     ResetPasswordRequestDto request =
         new ResetPasswordRequestDto("reset-token", "NewPassword1!", "NewPassword1!");
     when(userClient.resetPassword(request)).thenReturn(ResponseEntity.noContent().build());
 
-    ResponseEntity<Void> response = authenticationService.resetPassword(request);
+    authenticationService.resetPassword(request);
 
     verify(userClient).resetPassword(request);
-    assertThat(response.getStatusCode().value()).isEqualTo(204);
-    assertThat(response.getHeaders().getCacheControl()).contains("no-store");
   }
 
   @Test
-  void resendVerificationEmailForwardsRequestAndDoesNotCacheResponse() {
+  void resendVerificationEmailForwardsRequest() {
     ResendVerificationEmailRequestDto request =
         new ResendVerificationEmailRequestDto("investor@example.com");
     when(userClient.resendVerificationEmail(request))
         .thenReturn(ResponseEntity.noContent().build());
 
-    ResponseEntity<Void> response = authenticationService.resendVerificationEmail(request);
+    authenticationService.resendVerificationEmail(request);
 
     verify(userClient).resendVerificationEmail(request);
-    assertThat(response.getStatusCode().value()).isEqualTo(204);
-    assertThat(response.getHeaders().getCacheControl()).contains("no-store");
   }
 
   @Test
-  void registerForwardsRequestAndReturnsOnlyPublicUserData() {
+  void registerForwardsRequestAndReturnsUserData() {
     RegisterRequestDto request =
         new RegisterRequestDto("investor@example.com", "investor", "Password1!");
     UserResponseDto user =
         new UserResponseDto(1L, "investor@example.com", "investor", LocalDateTime.now());
     when(userClient.register(request)).thenReturn(ResponseEntity.status(201).body(user));
 
-    ResponseEntity<UserResponseDto> response = authenticationService.register(request);
+    UserResponseDto response = authenticationService.register(request);
 
     verify(userClient).register(request);
-    assertThat(response.getStatusCode().value()).isEqualTo(201);
-    assertThat(response.getHeaders().getCacheControl()).contains("no-store");
-    assertThat(response.getBody()).isEqualTo(user);
+    assertThat(response).isEqualTo(user);
   }
 
   @Test
-  void verifyRegistrationForwardsTrustedDeviceCookieWithoutCaching() {
+  void verifyRegistrationReturnsTrustedDeviceCookie() {
     VerificationTokenRequestDto request = new VerificationTokenRequestDto("verification-secret");
     when(userClient.verifyRegistration(request))
         .thenReturn(
@@ -109,17 +103,14 @@ class BffAuthenticationServiceTest {
                 .header(HttpHeaders.SET_COOKIE, "trusted_device=device-secret; HttpOnly")
                 .build());
 
-    ResponseEntity<Void> response = authenticationService.verifyRegistration(request);
+    Optional<String> response = authenticationService.verifyRegistration(request);
 
     verify(userClient).verifyRegistration(request);
-    assertThat(response.getStatusCode().value()).isEqualTo(204);
-    assertThat(response.getHeaders().getCacheControl()).contains("no-store");
-    assertThat(response.getHeaders().getFirst(HttpHeaders.SET_COOKIE))
-        .isEqualTo("trusted_device=device-secret; HttpOnly");
+    assertThat(response).contains("trusted_device=device-secret; HttpOnly");
   }
 
   @Test
-  void verifyLoginDeviceForwardsTrustedDeviceCookieWithoutCaching() {
+  void verifyLoginDeviceReturnsTrustedDeviceCookie() {
     VerificationTokenRequestDto request = new VerificationTokenRequestDto("verification-secret");
     when(userClient.verifyLoginDevice(request, "device-secret"))
         .thenReturn(
@@ -127,14 +118,10 @@ class BffAuthenticationServiceTest {
                 .header(HttpHeaders.SET_COOKIE, "trusted_device=device-secret; HttpOnly")
                 .build());
 
-    ResponseEntity<Void> response =
-        authenticationService.verifyLoginDevice(request, "device-secret");
+    Optional<String> response = authenticationService.verifyLoginDevice(request, "device-secret");
 
     verify(userClient).verifyLoginDevice(request, "device-secret");
-    assertThat(response.getStatusCode().value()).isEqualTo(204);
-    assertThat(response.getHeaders().getCacheControl()).contains("no-store");
-    assertThat(response.getHeaders().getFirst(HttpHeaders.SET_COOKIE))
-        .isEqualTo("trusted_device=device-secret; HttpOnly");
+    assertThat(response).contains("trusted_device=device-secret; HttpOnly");
   }
 
   @Test
@@ -153,13 +140,12 @@ class BffAuthenticationServiceTest {
     servletRequest.getSession();
     MockHttpServletResponse servletResponse = new MockHttpServletResponse();
 
-    ResponseEntity<LoginResponseDto> response =
+    BffLoginResult response =
         authenticationService.login(request, "device-secret", servletRequest, servletResponse);
 
     verify(userClient).login(request, "device-secret");
-    assertThat(response.getHeaders().getFirst(HttpHeaders.SET_COOKIE))
-        .isEqualTo("trusted_device=device-secret; HttpOnly");
-    assertThat(response.getHeaders().getCacheControl()).contains("no-store");
+    assertThat(response.trustedDeviceCookie()).contains("trusted_device=device-secret; HttpOnly");
+    assertThat(response.response()).isEqualTo(loginResponse);
     var session = servletRequest.getSession(false);
     BffAuthentication authentication =
         (BffAuthentication) session.getAttribute(BffAuthentication.SESSION_ATTRIBUTE);
@@ -170,7 +156,7 @@ class BffAuthenticationServiceTest {
   }
 
   @Test
-  void refreshRotatesTokensInsideSessionAndDoesNotReturnThem() {
+  void refreshRotatesTokensInsideSessionWithoutReturningTokens() {
     var session = new org.springframework.mock.web.MockHttpSession();
     UserResponseDto user =
         new UserResponseDto(1L, "investor@example.com", "investor", LocalDateTime.now());
@@ -184,11 +170,9 @@ class BffAuthenticationServiceTest {
             ResponseEntity.ok(
                 new RefreshTokenResponseDto("Bearer", "new-access", 900, "new-refresh")));
 
-    ResponseEntity<Void> response = authenticationService.refresh(servletRequest);
+    authenticationService.refresh(servletRequest);
 
     verify(userClient).refresh(new RefreshTokenRequestDto("old-refresh"));
-    assertThat(response.getStatusCode().value()).isEqualTo(200);
-    assertThat(response.getBody()).isNull();
     BffAuthentication updated =
         (BffAuthentication) session.getAttribute(BffAuthentication.SESSION_ATTRIBUTE);
     assertThat(updated.accessToken()).isEqualTo("new-access");
@@ -243,8 +227,8 @@ class BffAuthenticationServiceTest {
       awaitBlocked(loginThread.get(), Duration.ofSeconds(5));
       allowRefreshToFinish.countDown();
 
-      assertThat(refresh.get(5, TimeUnit.SECONDS).getStatusCode().value()).isEqualTo(200);
-      assertThat(login.get(5, TimeUnit.SECONDS).getBody()).isEqualTo(loginResponse);
+      refresh.get(5, TimeUnit.SECONDS);
+      assertThat(login.get(5, TimeUnit.SECONDS).response()).isEqualTo(loginResponse);
     } finally {
       allowRefreshToFinish.countDown();
       executor.shutdownNow();
@@ -264,10 +248,9 @@ class BffAuthenticationServiceTest {
     MockHttpServletRequest servletRequest = new MockHttpServletRequest();
     servletRequest.setSession(session);
 
-    ResponseEntity<Void> response = authenticationService.logout(servletRequest);
+    authenticationService.logout(servletRequest);
 
     verify(userClient).logout("access-secret", new RefreshTokenRequestDto("refresh-secret"));
-    assertThat(response.getStatusCode().value()).isEqualTo(204);
     assertThat(session.isInvalid()).isTrue();
   }
 
@@ -279,9 +262,8 @@ class BffAuthenticationServiceTest {
     when(userClient.logout("access-secret", new RefreshTokenRequestDto("refresh-secret")))
         .thenThrow(new RestClientException("User Service unavailable"));
 
-    ResponseEntity<Void> response = authenticationService.logout(servletRequest);
+    authenticationService.logout(servletRequest);
 
-    assertThat(response.getStatusCode().value()).isEqualTo(204);
     assertThat(session.isInvalid()).isTrue();
   }
 
@@ -320,7 +302,7 @@ class BffAuthenticationServiceTest {
       awaitBlocked(refreshThread.get(), Duration.ofSeconds(5));
       allowLogoutToFinish.countDown();
 
-      assertThat(logout.get(5, TimeUnit.SECONDS).getStatusCode().value()).isEqualTo(204);
+      logout.get(5, TimeUnit.SECONDS);
       assertThatThrownBy(() -> refresh.get(5, TimeUnit.SECONDS))
           .hasCauseInstanceOf(AuthenticationCredentialsNotFoundException.class);
     } finally {
