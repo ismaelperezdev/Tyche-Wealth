@@ -2,6 +2,13 @@ package com.tychewealth.shared.logging;
 
 public final class LogConstants {
   public static final String USER = "[user]";
+  public static final String PORTFOLIO = "[portfolio]";
+  public static final String LIST_PORTFOLIOS_ACTION = "[list-portfolios]";
+  public static final String RETRIEVE_PORTFOLIO_ACTION = "[retrieve-portfolio]";
+  public static final String PORTFOLIO_VALUATION_ACTION = "[portfolio-valuation]";
+  public static final String CREATE_PORTFOLIO_ACTION = "[create-portfolio]";
+  public static final String UPDATE_PORTFOLIO_ACTION = "[update-portfolio]";
+  public static final String DELETE_PORTFOLIO_ACTION = "[delete-portfolio]";
   public static final String RETRIEVE_ACTION = "[retrieve]";
   public static final String RETRIEVE_TRUSTED_DEVICES_ACTION = "[retrieve-trusted-devices]";
   public static final String DELETE_TRUSTED_DEVICE_ACTION = "[delete-trusted-device]";

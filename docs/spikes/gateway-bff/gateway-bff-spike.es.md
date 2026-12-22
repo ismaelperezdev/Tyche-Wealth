@@ -219,8 +219,8 @@ Las decisiones de implementación que aún están abiertas se resolverán en la 
 5. **BFF-05 — AuthApi:** implementar los endpoints BFF correspondientes a `AuthApi`: login, refresh serializado por sesión, logout, registro, verificaciones, reenvío de verificación y recuperación/restablecimiento de contraseña. Propagar `trusted_device`, traducir los errores de User Service conservando su contrato estructurado cuando sea seguro y devolver errores BFF genéricos para fallos upstream, según las decisiones acordadas abajo. Aplicar también la política de revocación de mejor esfuerzo.
 6. **BFF-06 — Integración segura transversal:** aplicar la política común de fallos/timeouts fuera de `AuthApi`, sin exponer información interna. Mantener logging seguro, sin registrar credenciales, tokens ni cuerpos downstream. La correlación entre servicios queda como mejora futura, fuera del MVP.
 7. **BFF-07 — UserApi:** exponer la allowlist acordada: consultar/actualizar el perfil actual, cambiar la contraseña, eliminar la cuenta, listar trusted devices y revocar un trusted device.
-8. **BFF-08 — PortfolioApi y APIs de lectura:** concretar y exponer las lecturas previstas, como portfolios, valoración y datos de mercado; definir la allowlist de estas rutas y las operaciones downstream que requieren.
-9. **BFF-09 — APIs de escritura e importación de Portfolio:** concretar y exponer creación/cambios de portfolios y activos, importación de archivos y consulta de sus resultados, conservando límites de tamaño y timeouts adecuados; definir la allowlist de estas rutas.
+8. **BFF-08 — PortfolioApi:** exponer todos los endpoints de `PortfolioApi`: listar, consultar, valorar, crear, actualizar y eliminar portfolios.
+9. **BFF-09 — AssetApi y PortfolioMarketDataApi:** exponer todos los endpoints de gestión/importación de activos y consulta de precios de mercado, conservando límites de tamaño y timeouts adecuados.
 10. **BFF-10 — Integración frontend por flujo:** cambiar cada flujo para llamar al BFF y probarlo de extremo a extremo; no entregar tokens Tyche al JavaScript.
 11. **Producción, fuera del MVP:** configurar VPS, Cloudflare/WAF, TLS, firewall del origen y la cadena real de proxies cuando se prepare el despliegue.
 
@@ -229,7 +229,7 @@ Las decisiones de implementación que aún están abiertas se resolverán en la 
 Las siguientes preguntas se dejan abiertas intencionadamente para resolverlas durante las historias indicadas:
 
 - **BFF-02 — Operaciones downstream iniciales:** qué operaciones de User Service y Portfolio necesitan los flujos frontend iniciales, para limitar los contratos de los clientes a lo necesario.
-- **BFF-08 / BFF-09 — Allowlist:** qué rutas y operaciones exactas necesita cada flujo/pantalla. Se concretarán al refinar cada historia, evitando copiar APIs que la interfaz no vaya a utilizar. La allowlist BFF-07 ya está acordada e implementada.
+- **BFF-08 / BFF-09 — Allowlist:** alcance acordado: toda `PortfolioApi` en BFF-08 y toda `AssetApi` junto con `PortfolioMarketDataApi` en BFF-09, ya que el frontend utiliza todos sus endpoints. La allowlist BFF-07 de User también está implementada.
 - **BFF-06 — Correlación:** si se añade correlación entre servicios y cómo hacerlo queda como mejora futura. La implementación actual no propaga correlation IDs; el manejo seguro de fallos está cubierto por el handler común y una prueba de integración de una ruta User.
 
 VPS, Cloudflare/WAF y confianza en proxies externos se aplazan explícitamente hasta producción; no bloquean el desarrollo local del BFF.
