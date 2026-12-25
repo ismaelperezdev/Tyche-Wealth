@@ -1,4 +1,4 @@
-package com.tychewealth.user.controller;
+package com.tychewealth.user.controller.impl;
 
 import static com.tychewealth.shared.logging.LogConstants.DELETE_ACTION;
 import static com.tychewealth.shared.logging.LogConstants.DELETE_TRUSTED_DEVICE_ACTION;
@@ -27,21 +27,18 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CookieValue;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @Slf4j
-public class UserController {
+public class UserApiController implements com.tychewealth.user.controller.UserApi {
   private final BffUserService userService;
   private final UserMapper userMapper;
   private final BffSessionCookieHelper sessionCookieHelper;
 
-  public UserController(
+  public UserApiController(
       BffUserService userService,
       UserMapper userMapper,
       BffSessionCookieHelper sessionCookieHelper) {
@@ -50,7 +47,7 @@ public class UserController {
     this.sessionCookieHelper = Objects.requireNonNull(sessionCookieHelper);
   }
 
-  @GetMapping(UserApiConstants.ME_PATH)
+  @Override
   public ResponseEntity<UserResponse> retrieveUser(HttpServletRequest servletRequest) {
     log.info(REQUEST_START, USER, RETRIEVE_ACTION);
     UserResponse response = userMapper.toUserResponse(userService.retrieveUser(servletRequest));
@@ -58,7 +55,7 @@ public class UserController {
     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(response);
   }
 
-  @GetMapping(UserApiConstants.TRUSTED_DEVICES_PATH)
+  @Override
   public ResponseEntity<List<TrustedDeviceResponse>> retrieveTrustedDevices(
       HttpServletRequest servletRequest) {
     log.info(REQUEST_START, USER, RETRIEVE_TRUSTED_DEVICES_ACTION);
@@ -70,7 +67,7 @@ public class UserController {
     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(response);
   }
 
-  @DeleteMapping(UserApiConstants.TRUSTED_DEVICE_PATH)
+  @Override
   public ResponseEntity<Void> deleteTrustedDevice(
       @PathVariable Long deviceId,
       @CookieValue(name = AuthApiConstants.TRUSTED_DEVICE_COOKIE, required = false)
@@ -87,7 +84,7 @@ public class UserController {
     return response;
   }
 
-  @PatchMapping(UserApiConstants.ME_PATH)
+  @Override
   public ResponseEntity<UserResponse> updateUser(
       @RequestBody UserUpdateRequest request, HttpServletRequest servletRequest) {
     log.info(REQUEST_START, USER, UPDATE_ACTION);
@@ -98,7 +95,7 @@ public class UserController {
     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(response);
   }
 
-  @PatchMapping(UserApiConstants.PASSWORD_PATH)
+  @Override
   public ResponseEntity<Void> updatePassword(
       @RequestBody UserPasswordUpdateRequest request, HttpServletRequest servletRequest) {
     log.info(REQUEST_START, USER, UPDATE_PASSWORD_ACTION);
@@ -110,7 +107,7 @@ public class UserController {
         .build();
   }
 
-  @DeleteMapping(UserApiConstants.ME_PATH)
+  @Override
   public ResponseEntity<Void> deleteUser(HttpServletRequest servletRequest) {
     log.info(REQUEST_START, USER, DELETE_ACTION);
     userService.deleteUser(servletRequest);

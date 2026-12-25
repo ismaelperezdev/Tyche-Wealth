@@ -1,10 +1,5 @@
-package com.tychewealth.portfolio.controller;
+package com.tychewealth.portfolio.controller.impl;
 
-import static com.tychewealth.portfolio.controller.PortfolioApiConstants.LIMIT_PARAM;
-import static com.tychewealth.portfolio.controller.PortfolioApiConstants.ME_PATH;
-import static com.tychewealth.portfolio.controller.PortfolioApiConstants.PAGE_PARAM;
-import static com.tychewealth.portfolio.controller.PortfolioApiConstants.PORTFOLIO_PATH_VARIABLE;
-import static com.tychewealth.portfolio.controller.PortfolioApiConstants.VALUATION_PATH;
 import static com.tychewealth.shared.logging.LogConstants.CREATE_PORTFOLIO_ACTION;
 import static com.tychewealth.shared.logging.LogConstants.DELETE_PORTFOLIO_ACTION;
 import static com.tychewealth.shared.logging.LogConstants.LIST_PORTFOLIOS_ACTION;
@@ -15,6 +10,8 @@ import static com.tychewealth.shared.logging.LogConstants.REQUEST_SUCCESS;
 import static com.tychewealth.shared.logging.LogConstants.RETRIEVE_PORTFOLIO_ACTION;
 import static com.tychewealth.shared.logging.LogConstants.UPDATE_PORTFOLIO_ACTION;
 
+import com.tychewealth.portfolio.controller.PortfolioApi;
+import com.tychewealth.portfolio.controller.PortfolioApiConstants;
 import com.tychewealth.portfolio.dto.PortfolioCreateRequest;
 import com.tychewealth.portfolio.dto.PortfolioResponse;
 import com.tychewealth.portfolio.dto.PortfolioUpdateRequest;
@@ -29,31 +26,27 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @Slf4j
-public class PortfolioController {
+public class PortfolioApiController implements PortfolioApi {
   private final BffPortfolioService portfolioService;
   private final PortfolioMapper portfolioMapper;
 
-  public PortfolioController(
+  public PortfolioApiController(
       BffPortfolioService portfolioService, PortfolioMapper portfolioMapper) {
     this.portfolioService = Objects.requireNonNull(portfolioService);
     this.portfolioMapper = Objects.requireNonNull(portfolioMapper);
   }
 
-  @GetMapping(ME_PATH)
+  @Override
   public ResponseEntity<java.util.List<PortfolioResponse>> listPortfolios(
-      @RequestParam(name = PAGE_PARAM, defaultValue = "0") int page,
-      @RequestParam(name = LIMIT_PARAM, defaultValue = "10") int limit,
+      @RequestParam(name = PortfolioApiConstants.PAGE_PARAM, defaultValue = "0") int page,
+      @RequestParam(name = PortfolioApiConstants.LIMIT_PARAM, defaultValue = "10") int limit,
       HttpServletRequest servletRequest) {
     log.info(REQUEST_START, PORTFOLIO, LIST_PORTFOLIOS_ACTION);
     var result = portfolioService.listPortfolios(servletRequest, page, limit);
@@ -71,7 +64,7 @@ public class PortfolioController {
     return httpResponse;
   }
 
-  @GetMapping(PORTFOLIO_PATH_VARIABLE)
+  @Override
   public ResponseEntity<PortfolioResponse> retrievePortfolio(
       @PathVariable Long portfolioId, HttpServletRequest servletRequest) {
     log.info(REQUEST_START, PORTFOLIO, RETRIEVE_PORTFOLIO_ACTION);
@@ -84,7 +77,7 @@ public class PortfolioController {
     return httpResponse;
   }
 
-  @GetMapping(VALUATION_PATH)
+  @Override
   public ResponseEntity<PortfolioValuationResponse> getPortfolioValuation(
       @PathVariable Long portfolioId,
       @RequestParam(required = false) Instant from,
@@ -100,7 +93,7 @@ public class PortfolioController {
     return httpResponse;
   }
 
-  @PostMapping(ME_PATH)
+  @Override
   public ResponseEntity<PortfolioResponse> createPortfolio(
       @RequestBody PortfolioCreateRequest request, HttpServletRequest servletRequest) {
     log.info(REQUEST_START, PORTFOLIO, CREATE_PORTFOLIO_ACTION);
@@ -116,7 +109,7 @@ public class PortfolioController {
     return httpResponse;
   }
 
-  @PatchMapping(PORTFOLIO_PATH_VARIABLE)
+  @Override
   public ResponseEntity<PortfolioResponse> updatePortfolio(
       @PathVariable Long portfolioId,
       @RequestBody PortfolioUpdateRequest request,
@@ -132,7 +125,7 @@ public class PortfolioController {
     return httpResponse;
   }
 
-  @DeleteMapping(PORTFOLIO_PATH_VARIABLE)
+  @Override
   public ResponseEntity<Void> deletePortfolio(
       @PathVariable Long portfolioId, HttpServletRequest servletRequest) {
     log.info(REQUEST_START, PORTFOLIO, DELETE_PORTFOLIO_ACTION);

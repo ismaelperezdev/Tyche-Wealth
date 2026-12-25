@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.tychewealth.shared.session.BffSessionCookieHelper;
+import com.tychewealth.user.controller.impl.UserApiController;
 import com.tychewealth.user.dto.TrustedDeviceResponse;
 import com.tychewealth.user.dto.UserPasswordUpdateRequest;
 import com.tychewealth.user.dto.UserResponse;
@@ -40,8 +41,8 @@ class UserControllerTest {
   private final BffUserService userService = mock(BffUserService.class);
   private final UserMapper userMapper = mock(UserMapper.class);
   private final BffSessionCookieHelper sessionCookieHelper = spy(new BffSessionCookieHelper(true));
-  private final UserController controller =
-      new UserController(userService, userMapper, sessionCookieHelper);
+  private final UserApiController controller =
+      new UserApiController(userService, userMapper, sessionCookieHelper);
   private final HttpServletRequest servletRequest = mock(HttpServletRequest.class);
   private final LocalDateTime createdAt = LocalDateTime.of(2026, 1, 1, 0, 0);
 

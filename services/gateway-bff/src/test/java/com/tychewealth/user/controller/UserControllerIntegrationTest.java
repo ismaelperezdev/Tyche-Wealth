@@ -30,8 +30,8 @@ import com.tychewealth.shared.error.handler.ErrorDefinition;
 import com.tychewealth.shared.error.handler.ErrorHandler;
 import com.tychewealth.shared.session.BffSessionLifetime;
 import com.tychewealth.testconfig.BffMvcTestConfiguration;
+import com.tychewealth.user.controller.impl.UserApiController;
 import com.tychewealth.user.mapper.UserMapper;
-import com.tychewealth.user.service.BffUserService;
 import com.tychewealth.userclient.UserClient;
 import com.tychewealth.userclient.dto.user.request.UserPasswordUpdateRequestDto;
 import com.tychewealth.userclient.dto.user.request.UserUpdateRequestDto;
@@ -77,8 +77,8 @@ import org.springframework.web.client.RestClientException;
     classes = {
       BffSecurityConfiguration.class,
       ErrorHandler.class,
-      UserController.class,
-      BffUserService.class,
+      UserApiController.class,
+      com.tychewealth.user.service.impl.BffUserServiceImpl.class,
       BffMvcTestConfiguration.class,
       UserControllerIntegrationTest.MapperConfiguration.class
     },

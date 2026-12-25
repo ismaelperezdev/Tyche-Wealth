@@ -30,7 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.tychewealth.auth.service.BffAuthenticationService;
+import com.tychewealth.auth.controller.impl.AuthApiController;
 import com.tychewealth.auth.session.BffAuthentication;
 import com.tychewealth.shared.config.BffSecurityConfiguration;
 import com.tychewealth.shared.error.handler.ErrorHandler;
@@ -72,8 +72,8 @@ import org.springframework.web.client.RestClientException;
     classes = {
       BffSecurityConfiguration.class,
       ErrorHandler.class,
-      AuthController.class,
-      BffAuthenticationService.class,
+      AuthApiController.class,
+      com.tychewealth.auth.service.impl.BffAuthenticationServiceImpl.class,
       CsrfTokenController.class,
       BffMvcTestConfiguration.class
     })

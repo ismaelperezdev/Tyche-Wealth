@@ -11,8 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tychewealth.auth.controller.AuthApiConstants;
-import com.tychewealth.auth.controller.AuthController;
-import com.tychewealth.auth.service.BffAuthenticationService;
+import com.tychewealth.auth.controller.impl.AuthApiController;
 import com.tychewealth.shared.error.handler.ErrorHandler;
 import com.tychewealth.shared.security.controller.CsrfTokenController;
 import com.tychewealth.shared.security.dto.CsrfTokenResponse;
@@ -40,8 +39,8 @@ import org.springframework.test.web.servlet.MvcResult;
     classes = {
       BffSecurityConfiguration.class,
       ErrorHandler.class,
-      AuthController.class,
-      BffAuthenticationService.class,
+      AuthApiController.class,
+      com.tychewealth.auth.service.impl.BffAuthenticationServiceImpl.class,
       CsrfTokenController.class,
       BffMvcTestConfiguration.class
     })

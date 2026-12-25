@@ -1,4 +1,4 @@
-package com.tychewealth.auth.controller;
+package com.tychewealth.auth.controller.impl;
 
 import static com.tychewealth.shared.logging.LogConstants.AUTH;
 import static com.tychewealth.shared.logging.LogConstants.FORGOT_PASSWORD_ACTION;
@@ -13,6 +13,8 @@ import static com.tychewealth.shared.logging.LogConstants.RESET_PASSWORD_ACTION;
 import static com.tychewealth.shared.logging.LogConstants.VERIFY_LOGIN_DEVICE_ACTION;
 import static com.tychewealth.shared.logging.LogConstants.VERIFY_REGISTRATION_ACTION;
 
+import com.tychewealth.auth.controller.AuthApi;
+import com.tychewealth.auth.controller.AuthApiConstants;
 import com.tychewealth.auth.dto.ForgotPasswordRequest;
 import com.tychewealth.auth.dto.LoginRequest;
 import com.tychewealth.auth.dto.LoginResponse;
@@ -34,18 +36,16 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @Slf4j
-public class AuthController {
+public class AuthApiController implements AuthApi {
   private final BffAuthenticationService authenticationService;
   private final AuthMapper authMapper;
   private final BffSessionCookieHelper sessionCookieHelper;
 
-  public AuthController(
+  public AuthApiController(
       BffAuthenticationService authenticationService,
       AuthMapper authMapper,
       BffSessionCookieHelper sessionCookieHelper) {
@@ -54,9 +54,9 @@ public class AuthController {
     this.sessionCookieHelper = Objects.requireNonNull(sessionCookieHelper);
   }
 
-  @PostMapping(AuthApiConstants.LOGIN_PATH)
+  @Override
   public ResponseEntity<LoginResponse> login(
-      @RequestBody LoginRequest request,
+      LoginRequest request,
       HttpServletRequest servletRequest,
       HttpServletResponse servletResponse) {
     log.info(REQUEST_START, AUTH, LOGIN_ACTION);
@@ -74,8 +74,8 @@ public class AuthController {
     return response;
   }
 
-  @PostMapping(AuthApiConstants.REGISTER_PATH)
-  public ResponseEntity<UserResponseDto> register(@RequestBody RegisterRequest request) {
+  @Override
+  public ResponseEntity<UserResponseDto> register(RegisterRequest request) {
     log.info(REQUEST_START, AUTH, REGISTER_ACTION);
     UserResponseDto registeredUser =
         authenticationService.register(authMapper.toRegisterRequestDto(request));
@@ -87,8 +87,8 @@ public class AuthController {
     return response;
   }
 
-  @PostMapping(AuthApiConstants.VERIFY_REGISTRATION_PATH)
-  public ResponseEntity<Void> verifyRegistration(@RequestBody VerificationTokenRequest request) {
+  @Override
+  public ResponseEntity<Void> verifyRegistration(VerificationTokenRequest request) {
     log.info(REQUEST_START, AUTH, VERIFY_REGISTRATION_ACTION);
     Optional<String> trustedDeviceCookie =
         authenticationService.verifyRegistration(authMapper.toVerificationTokenRequestDto(request));
@@ -97,9 +97,9 @@ public class AuthController {
     return response;
   }
 
-  @PostMapping(AuthApiConstants.VERIFY_LOGIN_DEVICE_PATH)
+  @Override
   public ResponseEntity<Void> verifyLoginDevice(
-      @RequestBody VerificationTokenRequest request, HttpServletRequest servletRequest) {
+      VerificationTokenRequest request, HttpServletRequest servletRequest) {
     log.info(REQUEST_START, AUTH, VERIFY_LOGIN_DEVICE_ACTION);
     Optional<String> trustedDeviceCookie =
         authenticationService.verifyLoginDevice(
@@ -110,8 +110,8 @@ public class AuthController {
     return response;
   }
 
-  @PostMapping(AuthApiConstants.FORGOT_PASSWORD_PATH)
-  public ResponseEntity<Void> forgotPassword(@RequestBody ForgotPasswordRequest request) {
+  @Override
+  public ResponseEntity<Void> forgotPassword(ForgotPasswordRequest request) {
     log.info(REQUEST_START, AUTH, FORGOT_PASSWORD_ACTION);
     authenticationService.forgotPassword(authMapper.toForgotPasswordRequestDto(request));
     ResponseEntity<Void> response = noContent();
@@ -119,8 +119,8 @@ public class AuthController {
     return response;
   }
 
-  @PostMapping(AuthApiConstants.RESET_PASSWORD_PATH)
-  public ResponseEntity<Void> resetPassword(@RequestBody ResetPasswordRequest request) {
+  @Override
+  public ResponseEntity<Void> resetPassword(ResetPasswordRequest request) {
     log.info(REQUEST_START, AUTH, RESET_PASSWORD_ACTION);
     authenticationService.resetPassword(authMapper.toResetPasswordRequestDto(request));
     ResponseEntity<Void> response = noContent();
@@ -128,9 +128,8 @@ public class AuthController {
     return response;
   }
 
-  @PostMapping(AuthApiConstants.RESEND_VERIFICATION_PATH)
-  public ResponseEntity<Void> resendVerification(
-      @RequestBody ResendVerificationEmailRequest request) {
+  @Override
+  public ResponseEntity<Void> resendVerification(ResendVerificationEmailRequest request) {
     log.info(REQUEST_START, AUTH, RESEND_VERIFICATION_ACTION);
     authenticationService.resendVerificationEmail(
         authMapper.toResendVerificationEmailRequestDto(request));
@@ -139,7 +138,7 @@ public class AuthController {
     return response;
   }
 
-  @PostMapping(AuthApiConstants.REFRESH_PATH)
+  @Override
   public ResponseEntity<Void> refresh(HttpServletRequest servletRequest) {
     log.info(REQUEST_START, AUTH, REFRESH_ACTION);
     authenticationService.refresh(servletRequest);
@@ -149,7 +148,7 @@ public class AuthController {
     return response;
   }
 
-  @PostMapping(AuthApiConstants.LOGOUT_PATH)
+  @Override
   public ResponseEntity<Void> logout(HttpServletRequest servletRequest) {
     log.info(REQUEST_START, AUTH, LOGOUT_ACTION);
     authenticationService.logout(servletRequest);

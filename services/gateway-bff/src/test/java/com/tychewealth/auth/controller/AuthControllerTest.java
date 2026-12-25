@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
+import com.tychewealth.auth.controller.impl.AuthApiController;
 import com.tychewealth.auth.mapper.AuthMapper;
 import com.tychewealth.auth.service.BffAuthenticationService;
 import com.tychewealth.shared.session.BffSessionCookieHelper;
@@ -19,8 +20,8 @@ class AuthControllerTest {
   @Test
   void logoutExpiresOnlyTheBffSessionCookie() {
     HttpServletRequest request = mock(HttpServletRequest.class);
-    AuthController controller =
-        new AuthController(
+    AuthApiController controller =
+        new AuthApiController(
             authenticationService, mock(AuthMapper.class), new BffSessionCookieHelper(false));
 
     ResponseEntity<Void> response = controller.logout(request);
