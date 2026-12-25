@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import com.tychewealth.auth.session.BffAuthentication;
 import com.tychewealth.shared.session.BffSessionHelper;
+import com.tychewealth.user.service.impl.BffUserServiceImpl;
 import com.tychewealth.userclient.UserClient;
 import com.tychewealth.userclient.dto.user.request.UserPasswordUpdateRequestDto;
 import com.tychewealth.userclient.dto.user.request.UserUpdateRequestDto;
@@ -31,7 +32,8 @@ import org.springframework.security.authentication.AuthenticationCredentialsNotF
 
 class BffUserServiceTest {
   private final UserClient userClient = org.mockito.Mockito.mock(UserClient.class);
-  private final BffUserService userService = new BffUserService(userClient, new BffSessionHelper());
+  private final BffUserService userService =
+      new BffUserServiceImpl(userClient, new BffSessionHelper());
 
   @Test
   void retrieveUserUsesSessionAccessTokenAndDoesNotCacheResponse() {

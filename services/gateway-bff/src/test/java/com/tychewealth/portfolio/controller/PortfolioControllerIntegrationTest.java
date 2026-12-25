@@ -24,6 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.tychewealth.portfolio.PortfolioTestData;
 import com.tychewealth.portfolio.PortfolioTestHelper;
+import com.tychewealth.portfolio.controller.impl.PortfolioApiController;
 import com.tychewealth.portfolio.mapper.PortfolioMapper;
 import com.tychewealth.portfolioclient.PortfolioClient;
 import com.tychewealth.shared.config.BffSecurityConfiguration;
@@ -54,8 +55,8 @@ import org.springframework.web.client.ResourceAccessException;
     classes = {
       BffSecurityConfiguration.class,
       ErrorHandler.class,
-      PortfolioController.class,
-      com.tychewealth.portfolio.service.BffPortfolioService.class,
+      PortfolioApiController.class,
+      com.tychewealth.portfolio.service.impl.BffPortfolioServiceImpl.class,
       BffMvcTestConfiguration.class,
       PortfolioControllerIntegrationTest.MapperConfiguration.class
     })
