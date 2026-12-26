@@ -13,6 +13,7 @@ COPY libraries/service-auth-support/pom.xml libraries/service-auth-support/pom.x
 COPY services/user-service/pom.xml services/user-service/pom.xml
 COPY services/portfolio-service/pom.xml services/portfolio-service/pom.xml
 COPY services/market-data-service/pom.xml services/market-data-service/pom.xml
+COPY services/gateway-bff/pom.xml services/gateway-bff/pom.xml
 
 RUN chmod +x mvnw
 RUN ./mvnw -pl services/user-service -am dependency:go-offline
