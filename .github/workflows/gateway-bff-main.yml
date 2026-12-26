@@ -1,0 +1,92 @@
+name: Gateway BFF Main CI
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "services/gateway-bff/**"
+      - "clients/user-client/**"
+      - "clients/portfolio-client/**"
+      - "pom.xml"
+      - "mvnw"
+      - "mvnw.cmd"
+      - ".mvn/**"
+      - ".github/workflows/gateway-bff-main.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Maven wrapper
+        run: chmod +x mvnw
+
+      - name: Check format
+        run: ./mvnw -pl services/gateway-bff -am spotless:check
+
+      - name: Check build
+        run: ./mvnw -pl services/gateway-bff -am -DskipTests package
+
+      - name: Tests and verification
+        run: ./mvnw -pl services/gateway-bff -am verify -Ddependency-check.skip=true
+
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+      DEPENDENCY_CHECK_DATA_DIR: ~/.dependency-check-data
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Cache Dependency-Check data
+        uses: actions/cache@v4
+        with:
+          path: ~/.dependency-check-data
+          key: dependency-check-${{ runner.os }}-${{ hashFiles('pom.xml', 'services/gateway-bff/pom.xml') }}
+          restore-keys: |
+            dependency-check-${{ runner.os }}-
+
+      - name: Maven wrapper
+        run: chmod +x mvnw
+
+      - name: Run OWASP Dependency Check
+        run: ./mvnw -pl services/gateway-bff -am org.owasp:dependency-check-maven:check
+
+      - name: Upload Dependency Check report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gateway-bff-dependency-check-main
+          path: |
+            services/gateway-bff/target/dependency-check-report.html
+            services/gateway-bff/target/dependency-check-report.json
+          if-no-files-found: ignore

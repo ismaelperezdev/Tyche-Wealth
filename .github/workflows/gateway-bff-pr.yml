@@ -1,0 +1,67 @@
+name: Gateway BFF PR CI
+
+on:
+  pull_request:
+    paths:
+      - "services/gateway-bff/**"
+      - "clients/user-client/**"
+      - "clients/portfolio-client/**"
+      - "pom.xml"
+      - "mvnw"
+      - "mvnw.cmd"
+      - ".mvn/**"
+      - ".github/workflows/gateway-bff-pr.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Maven wrapper
+        run: chmod +x mvnw
+
+      - name: Check format
+        run: ./mvnw -pl services/gateway-bff -am spotless:check
+
+      - name: Check build
+        run: ./mvnw -pl services/gateway-bff -am -DskipTests package
+
+      - name: Tests
+        run: ./mvnw -pl services/gateway-bff -am test
+
+      - name: Check Sonar configuration
+        id: sonar-config
+        env:
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -n "${SONAR_HOST_URL}" ] && [ -n "${SONAR_TOKEN}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run SonarQube analysis
+        if: ${{ steps.sonar-config.outputs.enabled == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: ./mvnw -pl services/gateway-bff -am sonar:sonar
