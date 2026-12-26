@@ -1,8 +1,10 @@
 ﻿import { useRef, useState, type FormEvent } from "react";
 import {
+  login,
   registerAccount,
   requestPasswordReset,
   resendVerificationEmail,
+  type LoginResponse,
 } from "../../features/auth/api/authApi";
 import type { HttpApiError } from "../../shared/api/HttpApiError";
 import ErrorDialog from "../../shared/ui/ErrorDialog";
@@ -32,6 +34,8 @@ function isHttpApiError(value: unknown): value is HttpApiError {
 function LoginPage() {
   const [panel, setPanel] = useState<Panel>("login");
   const [formError, setFormError] = useState<HttpApiError | null>(null);
+  const [isSigningIn, setIsSigningIn] = useState(false);
+  const [signedInUser, setSignedInUser] = useState<LoginResponse["user"] | null>(null);
   const [isRegistering, setIsRegistering] = useState(false);
   const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
   const [isResendingVerification, setIsResendingVerification] = useState(false);
@@ -47,14 +51,32 @@ function LoginPage() {
     const formData = new FormData(event.currentTarget);
 
     if (panel === "login") {
-      setFormError({
-        status: 401,
-        body: {
-          code: "TYCHE-101",
-          type: "AUTH_LOGIN_INVALID_CREDENTIALS",
-          description: "The provided login credentials are invalid",
-        },
-      });
+      const email = String(formData.get("email") ?? "");
+      const password = String(formData.get("password") ?? "");
+      setIsSigningIn(true);
+      try {
+        const response = await login({ email, password });
+        setSignedInUser(response.user);
+      } catch (error: unknown) {
+        if (
+          isHttpApiError(error) &&
+          error.status === 403 &&
+          error.body.type === "AUTH_LOGIN_DEVICE_VERIFICATION_REQUIRED"
+        ) {
+          setFormError({
+            ...error,
+            body: {
+              ...error.body,
+              description:
+                "We sent a device verification link to your email. Open the link to confirm this device, then return here and sign in again.",
+            },
+          });
+        } else {
+          setFormError(isHttpApiError(error) ? error : { status: 0, body: {} });
+        }
+      } finally {
+        setIsSigningIn(false);
+      }
       return;
     }
 
@@ -159,18 +181,29 @@ function LoginPage() {
                   type="button"
                   className={panel === "login" ? "selected" : ""}
                   aria-pressed={panel === "login"}
-                  onClick={() => setPanel("login")}
+                  onClick={() => {
+                    setSignedInUser(null);
+                    setPanel("login");
+                  }}
                 >Sign in</button>
                 <button
                   type="button"
                   className={panel === "register" ? "selected" : ""}
                   aria-pressed={panel === "register"}
-                  onClick={() => setPanel("register")}
+                  onClick={() => {
+                    setSignedInUser(null);
+                    setPanel("register");
+                  }}
                 >Create account</button>
               </div>
             )}
 
-            {registeredEmail !== null ? (
+            {signedInUser !== null ? (
+              <div className="registration-success" role="status" aria-live="polite">
+                <p>Welcome, {signedInUser.username}.</p>
+                <p>Your sign-in was successful and your session is active.</p>
+              </div>
+            ) : registeredEmail !== null ? (
               <div className="registration-success" role="status" aria-live="polite">
                 <p>Your account has been created for {registeredEmail}.</p>
                 <p>Check your inbox for the email verification link before signing in.</p>
@@ -268,9 +301,12 @@ function LoginPage() {
                 <button
                   className="submit-button"
                   type="submit"
-                  disabled={isRegistering || isRequestingReset}
+                  disabled={isSigningIn || isRegistering || isRequestingReset}
+                  aria-busy={isSigningIn || isRegistering || isRequestingReset}
                 >
-                  {isRegistering
+                  {isSigningIn
+                    ? "Signing in…"
+                    : isRegistering
                     ? "Creating account…"
                     : isRequestingReset
                       ? "Sending…"
