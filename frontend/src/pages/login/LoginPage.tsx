@@ -68,7 +68,7 @@ function LoginPage() {
             body: {
               ...error.body,
               description:
-                "We sent a device verification link to your email. Open the link to confirm this device, then return here and sign in again.",
+                "We sent a device verification link. Open it in the same browser profile where you started signing in. If it opens elsewhere, do not confirm it there; open the email link in the original browser. Then return here and sign in again.",
             },
           });
         } else {
@@ -181,6 +181,7 @@ function LoginPage() {
                   type="button"
                   className={panel === "login" ? "selected" : ""}
                   aria-pressed={panel === "login"}
+                  disabled={isSigningIn}
                   onClick={() => {
                     setSignedInUser(null);
                     setPanel("login");
@@ -190,6 +191,7 @@ function LoginPage() {
                   type="button"
                   className={panel === "register" ? "selected" : ""}
                   aria-pressed={panel === "register"}
+                  disabled={isSigningIn}
                   onClick={() => {
                     setSignedInUser(null);
                     setPanel("register");
@@ -201,7 +203,7 @@ function LoginPage() {
             {signedInUser !== null ? (
               <div className="registration-success" role="status" aria-live="polite">
                 <p>Welcome, {signedInUser.username}.</p>
-                <p>Your sign-in was successful and your session is active.</p>
+                <p>Sign-in completed for this account. This confirms the request only; it does not track session changes in other tabs.</p>
               </div>
             ) : registeredEmail !== null ? (
               <div className="registration-success" role="status" aria-live="polite">
@@ -292,7 +294,12 @@ function LoginPage() {
                       <input type="checkbox" name="remember" />
                       <span>Remember me</span>
                     </label>
-                    <button className="link-button" type="button" onClick={() => setPanel("recovery")}>
+                    <button
+                      className="link-button"
+                      type="button"
+                      disabled={isSigningIn}
+                      onClick={() => setPanel("recovery")}
+                    >
                       Forgot your password?
                     </button>
                   </div>
