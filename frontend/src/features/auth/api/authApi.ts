@@ -1,9 +1,24 @@
 ﻿import type { HttpApiError } from "../../../shared/api/HttpApiError";
 
-const REGISTER_URL = "/tyche-wealth/user-service/v1/auth/register";
-const RESEND_VERIFICATION_URL = "/tyche-wealth/user-service/v1/auth/resend-verification";
-const VERIFY_REGISTRATION_URL = "/tyche-wealth/user-service/v1/auth/verify-registration";
-const VERIFY_LOGIN_DEVICE_URL = "/tyche-wealth/user-service/v1/auth/verify-login-device";
+const REGISTER_URL = "/api/auth/register";
+const RESEND_VERIFICATION_URL = "/api/auth/resend-verification";
+const VERIFY_REGISTRATION_URL = "/api/auth/verify-registration";
+const VERIFY_LOGIN_DEVICE_URL = "/api/auth/verify-login-device";
+const LOGIN_URL = "/api/auth/login";
+
+export interface LoginRequest {
+  email: string;
+  password: string;
+}
+
+export interface LoginResponse {
+  user: {
+    id: number;
+    email: string;
+    username: string;
+    createdAt: string;
+  };
+}
 
 export interface RegisterRequest {
   email: string;
@@ -29,12 +44,12 @@ export interface ResendVerificationEmailRequest {
   email: string;
 }
 
-// This is the public response DTO returned by User Service after registration.
+// This is the public response DTO returned by the BFF after registration.
 export interface RegisterResponse {
   id: number;
   email: string;
   username: string;
-  createdAt?: string;
+  createdAt: string;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -47,7 +62,7 @@ function isRegisterResponse(value: unknown): value is RegisterResponse {
     typeof value.id === "number" &&
     typeof value.email === "string" &&
     typeof value.username === "string" &&
-    (value.createdAt === undefined || typeof value.createdAt === "string")
+    typeof value.createdAt === "string"
   );
 }
 
@@ -65,33 +80,86 @@ function toHttpApiError(status: number, body: unknown): HttpApiError {
   };
 }
 
+function isLoginResponse(value: unknown): value is LoginResponse {
+  if (!isRecord(value) || !isRecord(value.user)) return false;
+  const user = value.user;
+  return (
+    typeof user.id === "number" &&
+    typeof user.email === "string" &&
+    typeof user.username === "string" &&
+    typeof user.createdAt === "string"
+  );
+}
+
+function networkError(): HttpApiError {
+  return {
+    status: 0,
+    body: { description: "Unable to connect. Check your connection and try again." },
+  };
+}
+
+async function responsePayload(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    return undefined;
+  }
+}
+
+async function getCsrfToken(): Promise<{ token: string; headerName: string }> {
+  let response: Response;
+  try {
+    response = await fetch("/api/csrf", {
+      credentials: "include",
+      cache: "no-store",
+    });
+  } catch {
+    throw networkError();
+  }
+
+  if (!response.ok) {
+    throw toHttpApiError(response.status, await responsePayload(response));
+  }
+
+  const payload: unknown = await responsePayload(response);
+  if (
+    !isRecord(payload) ||
+    typeof payload.token !== "string" ||
+    payload.token.trim().length === 0 ||
+    typeof payload.headerName !== "string" ||
+    payload.headerName.trim().length === 0
+  ) {
+    throw { status: 502, body: {} } satisfies HttpApiError;
+  }
+
+  return { token: payload.token, headerName: payload.headerName };
+}
+
+async function postJson(url: string, body: unknown): Promise<Response> {
+  const csrf = await getCsrfToken();
+  try {
+    return await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        [csrf.headerName]: csrf.token,
+      },
+      body: JSON.stringify(body),
+      credentials: "include",
+    });
+  } catch {
+    throw networkError();
+  }
+}
+
 async function postVerificationToken(
   url: string,
   request: VerificationTokenRequest,
 ): Promise<void> {
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(request),
-      credentials: "include",
-    });
-  } catch {
-    throw {
-      status: 0,
-      body: { description: "Unable to connect. Check your connection and try again." },
-    } satisfies HttpApiError;
-  }
-
-  if (response.ok) return;
-
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = undefined;
-  }
+  const response = await postJson(url, request);
+  if (response.status === 204) return;
+  const payload = await responsePayload(response);
+  if (response.ok) throw { status: 502, body: {} } satisfies HttpApiError;
   throw toHttpApiError(response.status, payload);
 }
 
@@ -103,83 +171,48 @@ export function verifyLoginDevice(request: VerificationTokenRequest): Promise<vo
   return postVerificationToken(VERIFY_LOGIN_DEVICE_URL, request);
 }
 
+export async function login(request: LoginRequest): Promise<LoginResponse> {
+  const response = await postJson(LOGIN_URL, request);
+  const payload = await responsePayload(response);
+
+  if (!response.ok) throw toHttpApiError(response.status, payload);
+  if (response.status !== 200 || !isLoginResponse(payload)) {
+    throw { status: 502, body: {} } satisfies HttpApiError;
+  }
+
+  return {
+    user: {
+      id: payload.user.id,
+      email: payload.user.email,
+      username: payload.user.username,
+      createdAt: payload.user.createdAt,
+    },
+  };
+}
+
 export async function requestPasswordReset(request: ForgotPasswordRequest): Promise<void> {
-  let response: Response;
-  try {
-    response = await fetch("/tyche-wealth/user-service/v1/auth/forgot-password", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(request),
-    });
-  } catch {
-    throw {
-      status: 0,
-      body: { description: "Unable to connect. Check your connection and try again." },
-    } satisfies HttpApiError;
-  }
-
-  if (response.ok) return;
-
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = undefined;
-  }
+  const response = await postJson("/api/auth/forgot-password", request);
+  if (response.status === 204) return;
+  const payload = await responsePayload(response);
+  if (response.ok) throw { status: 502, body: {} } satisfies HttpApiError;
   throw toHttpApiError(response.status, payload);
 }
 
 export async function resendVerificationEmail(
   request: ResendVerificationEmailRequest,
 ): Promise<void> {
-  let response: Response;
-  try {
-    response = await fetch(RESEND_VERIFICATION_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(request),
-    });
-  } catch {
-    throw {
-      status: 0,
-      body: { description: "Unable to connect. Check your connection and try again." },
-    } satisfies HttpApiError;
-  }
-
-  if (response.ok) return;
-
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = undefined;
-  }
+  const response = await postJson(RESEND_VERIFICATION_URL, request);
+  if (response.status === 204) return;
+  const payload = await responsePayload(response);
+  if (response.ok) throw { status: 502, body: {} } satisfies HttpApiError;
   throw toHttpApiError(response.status, payload);
 }
 
 export async function resetPassword(request: ResetPasswordRequest): Promise<void> {
-  let response: Response;
-  try {
-    response = await fetch("/tyche-wealth/user-service/v1/auth/reset-password", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(request),
-    });
-  } catch {
-    throw {
-      status: 0,
-      body: { description: "Unable to connect. Check your connection and try again." },
-    } satisfies HttpApiError;
-  }
+  const response = await postJson("/api/auth/reset-password", request);
 
   if (response.status === 204) return;
-
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = undefined;
-  }
+  const payload = await responsePayload(response);
 
   if (response.ok) {
     throw { status: 502, body: {} } satisfies HttpApiError;
@@ -190,30 +223,12 @@ export async function resetPassword(request: ResetPasswordRequest): Promise<void
 export async function registerAccount(
   request: RegisterRequest,
 ): Promise<RegisterResponse> {
-  let response: Response;
+  const response = await postJson(REGISTER_URL, request);
 
-  try {
-    response = await fetch(REGISTER_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(request),
-    });
-  } catch {
-    // A network failure has no HTTP response/status to display.
-    throw {
-      status: 0,
-      body: { description: "Unable to connect. Check your connection and try again." },
-    } satisfies HttpApiError;
-  }
+  const payload = await responsePayload(response);
 
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = undefined;
-  }
-
-  if (!response.ok) {
+  if (response.status !== 201) {
+    if (response.ok) throw { status: 502, body: {} } satisfies HttpApiError;
     throw toHttpApiError(response.status, payload);
   }
 

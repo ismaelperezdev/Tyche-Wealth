@@ -8,8 +8,7 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       // These proxies are only used by the Vite development server.
-      "/tyche-wealth/user-service": "http://localhost:8080",
-      "/tyche-wealth/portfolio-service": "http://localhost:8082",
+      "/api": "http://localhost:8083",
     },
   },
 });
