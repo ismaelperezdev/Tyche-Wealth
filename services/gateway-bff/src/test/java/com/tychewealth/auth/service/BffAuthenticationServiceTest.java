@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.tychewealth.auth.service.impl.BffAuthenticationServiceImpl;
 import com.tychewealth.auth.session.BffAuthentication;
 import com.tychewealth.shared.session.BffSessionHelper;
 import com.tychewealth.shared.session.BffSessionLifetime;
@@ -45,7 +46,7 @@ class BffAuthenticationServiceTest {
   private final BffSessionLifetime sessionLifetime =
       new BffSessionLifetime(Duration.ofHours(8), Clock.systemUTC());
   private final BffAuthenticationService authenticationService =
-      new BffAuthenticationService(userClient, new BffSessionHelper(), sessionLifetime);
+      new BffAuthenticationServiceImpl(userClient, new BffSessionHelper(), sessionLifetime);
 
   @Test
   void forgotPasswordForwardsRequest() {

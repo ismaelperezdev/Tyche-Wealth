@@ -68,6 +68,29 @@ services:
     networks:
       - tyche-network
 
+  gateway-bff:
+    build:
+      context: .
+      dockerfile: services/gateway-bff/Dockerfile
+    container_name: tyche-gateway-bff
+    env_file:
+      - ./application-local.properties
+    ports:
+      - "127.0.0.1:${GATEWAY_BFF_PORT:-8083}:8080"
+    volumes:
+      - ./application-local.properties:/app/application-local.properties:ro
+    environment:
+      CLIENTS_USER_SERVICE_BASE_URL: http://user-service:8080
+      CLIENTS_PORTFOLIO_SERVICE_BASE_URL: http://portfolio-service:8082
+      BFF_SESSION_COOKIE_SECURE: ${BFF_SESSION_COOKIE_SECURE:-false}
+    depends_on:
+      user-service:
+        condition: service_started
+      portfolio-service:
+        condition: service_started
+    networks:
+      - tyche-network
+
   market-data-service:
     build:
       context: .

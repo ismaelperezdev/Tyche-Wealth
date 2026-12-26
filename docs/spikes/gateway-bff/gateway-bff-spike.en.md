@@ -290,9 +290,25 @@ These decisions define behavior to implement, not functionality already availabl
 
 ### Discovered defect — logout blocked by Portfolio I/O (open)
 
-- **Severity: high.** `BffPortfolioService` holds `synchronized (session)` during HTTP calls to Portfolio Service. `logout()` needs the same lock: a slow Portfolio response delays the start of token revocation and local invalidation even when User Service is available. The new Portfolio routes expand the flows that can block session closure relative to the merge base.
-- PortfolioClient's default read timeout is 100 seconds. Waiting for the lock has no separate timeout; those 100 seconds are not a global logout deadline, especially when other requests compete for the same session. The browser receives the expired session cookie only when logout responds.
+- **Severity: high.** `BffPortfolioService` and `BffAssetServiceImpl` hold `synchronized (session)` during HTTP calls to Portfolio Service. `logout()` and `refresh()` need the same lock, so a slow response delays session controls even when User Service is available. In addition to Portfolio operations, `importAssets` holds the lock during Portfolio's synchronous call, which waits for extraction and AI processing; this variant expands the work that can block session closure relative to the merge base.
+- PortfolioClient configures a 100-second read timeout by default, which also applies to the synchronous import response. Waiting for the lock has no separate timeout, and the read timeout is not a global logout deadline, especially when other requests compete for the same session. The browser receives the expired session cookie only when logout responds.
 - The impact is a same-session delay, not evidence that revocation fails after logout completes. Closing the session or restarting the BFF does not undo a committed write or disclosure; neither guarantees cancellation of an operation already received by the downstream service.
 - **Required before merge:** isolate session closure from Portfolio I/O without holding this lock during the remote call, while preserving authorization rules for in-flight requests. Coordinate the design with the pending identity/generation check for User and Portfolio; simply moving the call outside the synchronized block without defining its interaction with login, refresh, and logout is insufficient. The concrete mechanism still requires design and implementation.
 - Add deterministic concurrency tests with a held Portfolio call: verify that logout can invalidate the session locally and begin revocation without waiting for that call to be released; also verify that overlapping requests never use successor credentials and define/test behavior for operations already forwarded downstream.
 - **Status:** confirmed by source inspection; correction and regression tests remain pending. This is separate from authentication replacement, although both require coordinated session lifecycle handling.
+
+### Discovered defect — import preview deleted before batch commit (open)
+
+- **Severity: medium.** For `CREATE` with an `importId`, `AssetServiceImpl.createBatchFromImportedAssets()` calls `AssetCreateHelper.createBatch()`, which runs `saveAllAndFlush()`, and then deletes the import result from Redis before the transaction completes and commits. A flush does not commit the transaction.
+- If the commit fails, the assets roll back in the database, but the preview has already been deleted from Redis. `retrieveImportedAssets()` cannot recover it even after both stores are available again.
+- A caller that retained the selected payload can resubmit it. Otherwise, the caller must upload the file again; AI processing is not guaranteed to reproduce the same preview. This ordering predates the direct Portfolio API change; the new BFF workflow exposes it to the browser but does not introduce it.
+- **Portfolio-owned correction:** preserve preview recovery until the batch commit succeeds. Add a deterministic regression test that forces commit failure after flush and verifies that lookup returns the original preview.
+- **Status:** confirmed by inspection of transaction ordering; correction and regression test remain pending.
+
+### Discovered defect — import handle shared by accepted previews (open)
+
+- **Severity: medium.** `importId` is derived from the file name and contents, and the accepted result is stored in Redis under a key formed from `userId` and `importId`. A repeat upload of the same file by the same user can overwrite the earlier preview at that key.
+- A delayed `DISCARD` or successful `CREATE` from an earlier tab deletes the current key by `userId` and `importId`, without identifying which preview instance the action targeted. For `CREATE`, the submitted assets can come from the earlier preview while cleanup deletes the newer one. The latest preview lookup can be lost without any commit failure.
+- The `userId` scope prevents cross-account deletion but does not distinguish concurrent attempts within one account. This behavior exists on Portfolio's direct API; the new BFF workflow exposes it to the browser but does not introduce it.
+- **Portfolio-owned correction:** give each import attempt/accepted preview its own handle and make lookup and cleanup target that instance. Content-addressed extraction caching can remain separate. Add deterministic concurrency tests for a repeated upload followed by a delayed `DISCARD`/`CREATE`.
+- **Status:** confirmed by inspection of key identity and lifecycle; correction and tests remain pending.

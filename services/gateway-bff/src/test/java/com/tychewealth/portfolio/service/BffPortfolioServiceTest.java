@@ -17,6 +17,7 @@ import static org.mockito.Mockito.when;
 
 import com.tychewealth.portfolio.PortfolioTestData;
 import com.tychewealth.portfolio.PortfolioTestHelper;
+import com.tychewealth.portfolio.service.impl.BffPortfolioServiceImpl;
 import com.tychewealth.portfolioclient.PortfolioClient;
 import com.tychewealth.portfolioclient.dto.portfolio.response.PortfolioResponseDto;
 import com.tychewealth.shared.session.BffSessionHelper;
@@ -29,7 +30,7 @@ import org.springframework.security.authentication.AuthenticationCredentialsNotF
 class BffPortfolioServiceTest {
   private final PortfolioClient portfolioClient = mock(PortfolioClient.class);
   private final BffPortfolioService portfolioService =
-      new BffPortfolioService(portfolioClient, new BffSessionHelper());
+      new BffPortfolioServiceImpl(portfolioClient, new BffSessionHelper());
 
   @Test
   void listPortfoliosUsesSessionTokenPaginationAndForwardsPageMetadata() {

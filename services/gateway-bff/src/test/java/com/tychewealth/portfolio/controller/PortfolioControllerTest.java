@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.tychewealth.portfolio.PortfolioTestData;
+import com.tychewealth.portfolio.controller.impl.PortfolioApiController;
 import com.tychewealth.portfolio.dto.PortfolioResponse;
 import com.tychewealth.portfolio.mapper.PortfolioMapper;
 import com.tychewealth.portfolio.service.BffPortfolioService;
@@ -28,8 +29,8 @@ import org.springframework.http.ResponseEntity;
 class PortfolioControllerTest {
   private final BffPortfolioService portfolioService = mock(BffPortfolioService.class);
   private final PortfolioMapper portfolioMapper = mock(PortfolioMapper.class);
-  private final PortfolioController controller =
-      new PortfolioController(portfolioService, portfolioMapper);
+  private final PortfolioApiController controller =
+      new PortfolioApiController(portfolioService, portfolioMapper);
   private final HttpServletRequest servletRequest = mock(HttpServletRequest.class);
 
   @Test
