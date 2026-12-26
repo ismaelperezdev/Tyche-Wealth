@@ -5,8 +5,8 @@
   min-height: 100dvh;
   justify-content: center;
   padding: clamp(16px, 3vh, 38px) clamp(16px, 4vw, 48px);
-  background: #f5f2e9;
-  color: #23392f;
+  background: radial-gradient(ellipse at 50% 8%, #302b25 0%, #202123 42%, #141517 100%);
+  color: #e8edf4;
 }
 
 .access-column {
@@ -21,7 +21,7 @@
   display: flex;
   align-items: center;
   gap: clamp(12px, 1.5vw, 24px);
-  color: #173c30;
+  color: #f3efe8;
 }
 
 .login-brand img {
@@ -76,7 +76,7 @@
 
 .form-title {
   margin: 0;
-  color: #1b392e;
+  color: #f1f4f8;
   font-family: Georgia, "Times New Roman", serif;
   font-size: clamp(30px, 3vw, 42px);
   font-weight: 400;
@@ -90,9 +90,9 @@
   gap: 4px;
   margin-bottom: clamp(20px, 2vw, 28px);
   padding: clamp(4px, 0.45vw, 6px);
-  border: 1px solid #e3dfd4;
+  border: 1px solid #393630;
   border-radius: 8px;
-  background: #efede5;
+  background: #201f1d;
 }
 
 .panel-switch button {
@@ -102,18 +102,18 @@
   border: 1px solid transparent;
   border-radius: 5px;
   background: transparent;
-  color: #66736b;
+  color: #aab7c6;
   cursor: pointer;
   font-size: clamp(13px, 1vw, 16px);
   transition: background-color 140ms ease, color 140ms ease;
 }
 
-.panel-switch button:hover:not(.selected) { color: #173c30; }
+.panel-switch button:hover:not(.selected) { color: #ffffff; }
 
 .panel-switch button.selected {
-  border-color: #e2ded3;
-  background: #faf9f5;
-  color: #173c30;
+  border-color: #514a3e;
+  background: #302d28;
+  color: #f7f9fc;
   font-weight: 600;
 }
 
@@ -123,7 +123,7 @@
   display: flex;
   flex-direction: column;
   gap: clamp(8px, 0.75vw, 11px);
-  color: #35463e;
+  color: #d3dce6;
   font-size: clamp(13px, 1vw, 16px);
   font-weight: 600;
 }
@@ -132,18 +132,18 @@
   width: 100%;
   min-height: clamp(52px, 4.4vw, 62px);
   padding: 0 clamp(15px, 1.2vw, 20px);
-  border: 1px solid #dcdcd3;
+  border: 1px solid #bac5d2;
   border-radius: 6px;
-  background: #faf9f5;
-  color: #173c30;
+  background: #f5f7fa;
+  color: #142438;
   font-size: clamp(14px, 1.05vw, 16px);
   font-weight: 400;
   transition: border-color 140ms ease, background-color 140ms ease;
 }
 
-.field-label input::placeholder { color: #999d94; }
-.field-label input:hover { border-color: #aeb8ac; }
-.field-label input:focus-visible { border-color: #456f59; background: #fffefa; }
+.field-label input::placeholder { color: #68798b; }
+.field-label input:hover { border-color: #7d91a5; }
+.field-label input:focus-visible { border-color: #398f78; background: #ffffff; }
 
 .form-options {
   display: flex;
@@ -157,19 +157,19 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: #637068;
+  color: #b6c2cf;
   font-size: clamp(13px, 0.95vw, 15px);
   cursor: pointer;
 }
 
-.remember-option input { width: 16px; height: 16px; margin: 0; accent-color: #285d49; }
+.remember-option input { width: 16px; height: 16px; margin: 0; accent-color: #258d70; }
 
 .link-button,
 .back-link {
   padding: 5px 0;
   border: 0;
   background: none;
-  color: #285d49;
+  color: #7ed7b5;
   cursor: pointer;
   font-size: clamp(13px, 0.95vw, 15px);
   font-weight: 600;
@@ -177,14 +177,14 @@
 }
 
 .link-button:hover,
-.back-link:hover { color: #163f32; text-decoration: underline; text-underline-offset: 3px; }
+.back-link:hover { color: #a5edcf; text-decoration: underline; text-underline-offset: 3px; }
 
 .submit-button {
   min-height: clamp(52px, 4.4vw, 62px);
   margin-top: 4px;
-  border: 1px solid #214e3d;
+  border: 1px solid #23836b;
   border-radius: 6px;
-  background: #214e3d;
+  background: #23836b;
   color: #fffdf6;
   cursor: pointer;
   font-size: clamp(15px, 1.1vw, 17px);
@@ -192,7 +192,7 @@
   transition: background-color 140ms ease, border-color 140ms ease;
 }
 
-.submit-button:hover { border-color: #173c30; background: #173c30; }
+.submit-button:hover { border-color: #2a9c7e; background: #2a9c7e; }
 .back-link { display: block; margin: 17px auto 0; }
 
 @media (max-width: 380px) {
@@ -231,7 +231,7 @@
 }
 
 .registration-success {
-  color: #35463e;
+  color: #dce4ec;
   font-size: clamp(14px, 1.05vw, 16px);
   line-height: 1.65;
   text-align: center;
