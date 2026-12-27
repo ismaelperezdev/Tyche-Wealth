@@ -4,7 +4,6 @@ import {
   registerAccount,
   requestPasswordReset,
   resendVerificationEmail,
-  type LoginResponse,
 } from "../../features/auth/api/authApi";
 import type { HttpApiError } from "../../shared/api/HttpApiError";
 import ErrorDialog from "../../shared/ui/ErrorDialog";
@@ -35,7 +34,6 @@ function LoginPage() {
   const [panel, setPanel] = useState<Panel>("login");
   const [formError, setFormError] = useState<HttpApiError | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);
-  const [signedInUser, setSignedInUser] = useState<LoginResponse["user"] | null>(null);
   const [isRegistering, setIsRegistering] = useState(false);
   const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
   const [isResendingVerification, setIsResendingVerification] = useState(false);
@@ -55,8 +53,8 @@ function LoginPage() {
       const password = String(formData.get("password") ?? "");
       setIsSigningIn(true);
       try {
-        const response = await login({ email, password });
-        setSignedInUser(response.user);
+        await login({ email, password });
+        window.location.assign("/portfolios");
       } catch (error: unknown) {
         if (
           isHttpApiError(error) &&
@@ -183,7 +181,6 @@ function LoginPage() {
                   aria-pressed={panel === "login"}
                   disabled={isSigningIn}
                   onClick={() => {
-                    setSignedInUser(null);
                     setPanel("login");
                   }}
                 >Sign in</button>
@@ -193,19 +190,13 @@ function LoginPage() {
                   aria-pressed={panel === "register"}
                   disabled={isSigningIn}
                   onClick={() => {
-                    setSignedInUser(null);
                     setPanel("register");
                   }}
                 >Create account</button>
               </div>
             )}
 
-            {signedInUser !== null ? (
-              <div className="registration-success" role="status" aria-live="polite">
-                <p>Welcome, {signedInUser.username}.</p>
-                <p>Sign-in completed for this account. This confirms the request only; it does not track session changes in other tabs.</p>
-              </div>
-            ) : registeredEmail !== null ? (
+            {registeredEmail !== null ? (
               <div className="registration-success" role="status" aria-live="polite">
                 <p>Your account has been created for {registeredEmail}.</p>
                 <p>Check your inbox for the email verification link before signing in.</p>

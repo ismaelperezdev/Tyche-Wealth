@@ -238,3 +238,23 @@
 }
 
 .registration-success p { margin: 0 0 12px; }
+
+.login-page .error-dialog {
+  border-color: #49443a;
+  background: #201f1d;
+  box-shadow: 0 24px 80px rgb(0 0 0 / 45%);
+  color: #f3efe8;
+}
+
+.login-page .error-dialog::backdrop {
+  background: rgb(5 7 9 / 72%);
+}
+
+.login-page .error-dialog .dialog-eyebrow { color: #c5a66e; }
+.login-page .error-dialog .dialog-description { color: #c0c6ce; }
+.login-page .error-dialog .dialog-reference { color: #9da8b4; }
+.login-page .error-dialog .continue-button {
+  background: #23836b;
+  color: #fffdf6;
+}
+.login-page .error-dialog .continue-button:hover { background: #2a9c7e; }

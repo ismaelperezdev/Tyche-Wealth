@@ -1,0 +1,346 @@
+.account-menu-root {
+  position: relative;
+}
+
+.account-menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 10px);
+  right: 0;
+  width: min(250px, calc(100vw - 32px));
+  padding: 8px;
+  border: 1px solid #49443a;
+  border-radius: 14px;
+  background: #191a1c;
+  box-shadow: 0 18px 50px rgb(0 0 0 / 40%);
+}
+
+.account-menu-label,
+.account-eyebrow {
+  margin: 4px 10px 8px;
+  color: #c4a66e;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.3px;
+  text-transform: uppercase;
+}
+
+.account-menu button {
+  display: block;
+  width: 100%;
+  padding: 11px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #e8edf4;
+  text-align: left;
+  cursor: pointer;
+}
+
+.account-menu button:hover,
+.account-menu button:focus-visible {
+  background: #292a2c;
+  outline: none;
+}
+
+.account-menu button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.account-menu-divider {
+  height: 1px;
+  margin: 6px;
+  background: rgb(255 255 255 / 12%);
+}
+
+.account-menu .account-error {
+  margin: 8px;
+}
+
+.account-chevron {
+  margin-left: 2px;
+  color: #c4a66e;
+}
+
+.account-dialog {
+  width: min(560px, calc(100vw - 28px));
+  max-height: min(86vh, 760px);
+  padding: 0;
+  overflow: auto;
+  border: 1px solid #49443a;
+  border-radius: 18px;
+  background: #191a1c;
+  color: #e8edf4;
+  box-shadow: 0 24px 80px rgb(0 0 0 / 55%);
+}
+
+.account-dialog::backdrop {
+  background: rgb(5 6 8 / 72%);
+  backdrop-filter: blur(3px);
+}
+
+.account-dialog-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 22px 26px 18px;
+  border-bottom: 1px solid rgb(255 255 255 / 10%);
+  background: #191a1c;
+}
+
+.account-dialog-heading h2 {
+  margin: 0;
+  color: #f3efe8;
+  font-size: 24px;
+}
+
+.account-dialog-heading .account-eyebrow {
+  margin: 0 0 5px;
+}
+
+.account-close {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #49443a;
+  border-radius: 50%;
+  background: transparent;
+  color: #e8edf4;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.account-close-icon {
+  position: relative;
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+
+.account-close-icon::before,
+.account-close-icon::after {
+  position: absolute;
+  top: 6px;
+  left: 0;
+  width: 14px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: currentColor;
+  content: "";
+}
+
+.account-close-icon::before { transform: rotate(45deg); }
+.account-close-icon::after { transform: rotate(-45deg); }
+
+.account-panel-content {
+  display: grid;
+  gap: 24px;
+  padding: 22px 26px 26px;
+}
+
+.account-panel-content section + section {
+  padding-top: 20px;
+  border-top: 1px solid rgb(255 255 255 / 10%);
+}
+
+.account-panel-content h3 {
+  margin: 0 0 12px;
+  color: #f3efe8;
+  font-size: 17px;
+}
+
+.account-panel-content p {
+  color: #b7b9bd;
+  line-height: 1.5;
+}
+
+.account-email {
+  margin: 0 0 14px;
+}
+
+.account-panel-content form {
+  display: grid;
+  gap: 9px;
+}
+
+.account-panel-content label {
+  margin-top: 7px;
+  color: #d7d2c8;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.account-panel-content input {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid #49443a;
+  border-radius: 8px;
+  background: #111214;
+  color: #f3efe8;
+  font: inherit;
+}
+
+.account-panel-content input:focus-visible,
+.account-close:focus-visible,
+.account-panel-content button:focus-visible {
+  outline: 2px solid #c4a66e;
+  outline-offset: 2px;
+}
+
+.account-primary-button,
+.account-secondary-button,
+.account-danger-button {
+  justify-self: start;
+  margin-top: 8px;
+  padding: 9px 14px;
+  border: 1px solid #9c8356;
+  border-radius: 8px;
+  background: #c4a66e;
+  color: #171717;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.account-secondary-button {
+  border-color: #49443a;
+  background: transparent;
+  color: #e8edf4;
+}
+
+.account-danger-section {
+  border-color: rgb(211 112 102 / 35%) !important;
+}
+
+.account-danger-section h3 {
+  color: #e68e83;
+}
+
+.account-danger-button {
+  border-color: #a64e47;
+  background: #a64e47;
+  color: white;
+}
+
+.account-panel-content button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.account-error {
+  margin: 0;
+  padding: 0 26px 20px;
+  color: #f0a198 !important;
+}
+
+.trusted-device-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trusted-device-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid #38393b;
+  border-radius: 10px;
+}
+
+.trusted-device-list dl {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.trusted-device-list dl div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 9px;
+}
+
+.trusted-device-list dt {
+  color: #aeb0b3;
+  font-size: 12px;
+}
+
+.trusted-device-list dd {
+  margin: 0;
+  color: #e8edf4;
+  font-size: 12px;
+}
+
+.trusted-device-list .account-danger-button {
+  min-height: 38px;
+  margin-top: 0;
+  padding: 0 13px;
+  border-color: #5b4540;
+  border-radius: 7px;
+  background: transparent;
+  color: #d6a99e;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.trusted-device-list .account-danger-button:hover:not(:disabled) {
+  background: rgb(117 77 72 / 22%);
+}
+
+.trusted-device-list .account-danger-button:focus-visible {
+  outline: 2px solid #d7c8a9;
+  outline-offset: 3px;
+}
+
+@media (max-width: 560px) {
+  .account-dialog-heading,
+  .account-close-icon {
+  position: relative;
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+
+.account-close-icon::before,
+.account-close-icon::after {
+  position: absolute;
+  top: 6px;
+  left: 0;
+  width: 14px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: currentColor;
+  content: "";
+}
+
+.account-close-icon::before { transform: rotate(45deg); }
+.account-close-icon::after { transform: rotate(-45deg); }
+
+.account-panel-content {
+    padding-right: 18px;
+    padding-left: 18px;
+  }
+
+  .trusted-device-list li {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .account-error {
+    padding-right: 18px;
+    padding-left: 18px;
+  }
+}

@@ -1,10 +1,12 @@
 ﻿import type { HttpApiError } from "../../../shared/api/HttpApiError";
+import { apiFetch, responsePayload, toHttpApiError } from "../../../shared/api/apiFetch";
 
 const REGISTER_URL = "/api/auth/register";
 const RESEND_VERIFICATION_URL = "/api/auth/resend-verification";
 const VERIFY_REGISTRATION_URL = "/api/auth/verify-registration";
 const VERIFY_LOGIN_DEVICE_URL = "/api/auth/verify-login-device";
 const LOGIN_URL = "/api/auth/login";
+const LOGOUT_URL = "/api/auth/logout";
 
 export interface LoginRequest {
   email: string;
@@ -66,20 +68,6 @@ function isRegisterResponse(value: unknown): value is RegisterResponse {
   );
 }
 
-function toHttpApiError(status: number, body: unknown): HttpApiError {
-  if (!isRecord(body)) return { status, body: {} };
-
-  return {
-    status,
-    body: {
-      code: typeof body.code === "string" ? body.code : undefined,
-      type: typeof body.type === "string" ? body.type : undefined,
-      description:
-        typeof body.description === "string" ? body.description : undefined,
-    },
-  };
-}
-
 function isLoginResponse(value: unknown): value is LoginResponse {
   if (!isRecord(value) || !isRecord(value.user)) return false;
   const user = value.user;
@@ -91,65 +79,18 @@ function isLoginResponse(value: unknown): value is LoginResponse {
   );
 }
 
-function networkError(): HttpApiError {
-  return {
-    status: 0,
-    body: { description: "Unable to connect. Check your connection and try again." },
-  };
-}
-
-async function responsePayload(response: Response): Promise<unknown> {
-  try {
-    return await response.json();
-  } catch {
-    return undefined;
-  }
-}
-
-async function getCsrfToken(): Promise<{ token: string; headerName: string }> {
-  let response: Response;
-  try {
-    response = await fetch("/api/csrf", {
-      credentials: "include",
-      cache: "no-store",
-    });
-  } catch {
-    throw networkError();
-  }
-
-  if (!response.ok) {
-    throw toHttpApiError(response.status, await responsePayload(response));
-  }
-
-  const payload: unknown = await responsePayload(response);
-  if (
-    !isRecord(payload) ||
-    typeof payload.token !== "string" ||
-    payload.token.trim().length === 0 ||
-    typeof payload.headerName !== "string" ||
-    payload.headerName.trim().length === 0
-  ) {
-    throw { status: 502, body: {} } satisfies HttpApiError;
-  }
-
-  return { token: payload.token, headerName: payload.headerName };
-}
-
 async function postJson(url: string, body: unknown): Promise<Response> {
-  const csrf = await getCsrfToken();
-  try {
-    return await fetch(url, {
+  return apiFetch(
+    url,
+    {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        [csrf.headerName]: csrf.token,
       },
       body: JSON.stringify(body),
-      credentials: "include",
-    });
-  } catch {
-    throw networkError();
-  }
+    },
+    { authenticated: false, csrf: true },
+  );
 }
 
 async function postVerificationToken(
@@ -188,6 +129,14 @@ export async function login(request: LoginRequest): Promise<LoginResponse> {
       createdAt: payload.user.createdAt,
     },
   };
+}
+
+export async function logout(): Promise<void> {
+  const response = await apiFetch(LOGOUT_URL, { method: "POST" }, { csrf: true });
+  if (response.status === 204) return;
+  const payload = await responsePayload(response);
+  if (response.ok) throw { status: 502, body: {} } satisfies HttpApiError;
+  throw toHttpApiError(response.status, payload);
 }
 
 export async function requestPasswordReset(request: ForgotPasswordRequest): Promise<void> {

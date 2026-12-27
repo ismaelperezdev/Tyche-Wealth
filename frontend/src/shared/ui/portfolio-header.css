@@ -1,0 +1,106 @@
+.portfolio-home-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding-bottom: clamp(20px, 2vw, 36px);
+  border-bottom: 1px solid rgb(255 255 255 / 10%);
+}
+
+.portfolio-home-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: clamp(10px, 1.2vw, 18px);
+  color: #f3efe8;
+  font-size: clamp(18px, 1.4vw, 26px);
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  text-decoration: none;
+}
+
+.portfolio-home-brand img {
+  width: clamp(56px, 4.2vw, 80px);
+  height: clamp(56px, 4.2vw, 80px);
+  object-fit: contain;
+}
+
+.portfolio-home-brand i {
+  color: #c4a66e;
+  font-style: normal;
+}
+
+.portfolio-user {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px 6px 6px;
+  border: 1px solid #49443a;
+  border-radius: 999px;
+  color: #e8edf4;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.portfolio-user:hover,
+.portfolio-user[aria-expanded="true"] {
+  border-color: #9c8356;
+  background: rgb(255 255 255 / 4%);
+}
+
+.portfolio-user:focus-visible {
+  outline: 2px solid #c4a66e;
+  outline-offset: 3px;
+}
+
+.portfolio-user-avatar {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  background: #37332c;
+  color: #d7c8a9;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.portfolio-user-name {
+  max-width: min(28vw, 220px);
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 680px) {
+  .portfolio-home-header {
+    padding-bottom: 20px;
+  }
+
+  .portfolio-home-brand {
+    gap: 8px;
+    letter-spacing: 0.6px;
+  }
+
+  .portfolio-home-brand img {
+    width: 46px;
+    height: 46px;
+  }
+}
+
+@media (max-width: 560px) {
+  .portfolio-home-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .portfolio-user-name {
+    max-width: 45vw;
+  }
+}

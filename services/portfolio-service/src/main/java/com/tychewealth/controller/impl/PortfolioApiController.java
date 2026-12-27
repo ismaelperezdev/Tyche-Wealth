@@ -17,6 +17,7 @@ import static com.tychewealth.constants.LogConstants.REQUEST_START;
 import static com.tychewealth.constants.LogConstants.REQUEST_SUCCESS;
 import static com.tychewealth.constants.LogConstants.RETRIEVE_ACTION;
 import static com.tychewealth.constants.LogConstants.UPDATE_ACTION;
+import static com.tychewealth.constants.LogConstants.VALUATION_ACTION;
 import static com.tychewealth.constants.LogConstants.USER_ID;
 import static com.tychewealth.constants.SecurityConstants.CACHE_CONTROL_NO_STORE_HEADER_VALUE;
 import static com.tychewealth.constants.SecurityConstants.PRAGMA_NO_CACHE_HEADER_VALUE;
@@ -96,8 +97,28 @@ public class PortfolioApiController implements PortfolioApi {
   @RateLimited("PORTFOLIO_RETRIEVE")
   public ResponseEntity<PortfolioValuationResponseDto> valuation(
       @AuthenticationPrincipal Long userId, Long portfolioId, Instant from, Instant to) {
+    log.info(
+        REQUEST_START + PORTFOLIO_ID + USER_ID + " from={} to={}",
+        PORTFOLIO,
+        VALUATION_ACTION,
+        portfolioId,
+        userId,
+        from,
+        to);
     PortfolioValuationResponseDto response =
         portfolioService.getValuation(userId, portfolioId, from, to);
+    log.info(
+        REQUEST_SUCCESS
+            + PORTFOLIO_ID
+            + USER_ID
+            + " baseCurrency={} points={} fxRates={}",
+        PORTFOLIO,
+        VALUATION_ACTION,
+        portfolioId,
+        userId,
+        response.baseCurrency(),
+        response.points().size(),
+        response.fxRates().size());
     return buildNoStoreBodyResponse(HttpStatus.OK, response);
   }
 
