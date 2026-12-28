@@ -169,11 +169,14 @@ class PortfolioClientIntegrationTest {
                 "LONG",
                 "INDEX",
                 new BigDecimal("0.20")));
-    var updated =
-        portfolioClient.updatePortfolio(
-            "access-token",
-            7L,
-            new PortfolioUpdateRequestDto("Updated", null, "EUR", null, null, null, null));
+    var updateRequest =
+        new PortfolioUpdateRequestDto("Updated", null, "EUR", null, null, null, null);
+    updateRequest.setDescription(null);
+    updateRequest.setRiskProfile(null);
+    updateRequest.setInvestmentHorizon(null);
+    updateRequest.setStrategyType(null);
+    updateRequest.setMaxRisk(null);
+    var updated = portfolioClient.updatePortfolio("access-token", 7L, updateRequest);
     portfolioClient.deletePortfolio("access-token", 7L);
 
     assertThat(retrieved.getBody()).isNotNull();

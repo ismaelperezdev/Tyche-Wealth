@@ -1,3 +1,5 @@
+import { normalizeDecimalString } from "./decimal";
+
 const financialNumberFormat = new Intl.NumberFormat("es-ES", {
   maximumFractionDigits: 3,
 });
@@ -7,7 +9,9 @@ export function formatFinancialNumber(value: number): string {
 }
 
 export function formatFinancialDecimal(value: string): string {
-  const [whole, fraction = ""] = value.split(".");
+  const plainValue = normalizeDecimalString(value);
+  if (plainValue === null) throw new RangeError("Invalid financial decimal");
+  const [whole, fraction = ""] = plainValue.split(".");
   const roundedFraction = fraction.padEnd(4, "0").slice(0, 4);
   const shouldRound = fraction.length > 3 && fraction[3] >= "5";
   let scaled = BigInt(whole) * 1000n + BigInt(roundedFraction.slice(0, 3) || "0");

@@ -1,5 +1,6 @@
 import type { HttpApiError } from "../../../shared/api/HttpApiError";
 import { apiFetch, responsePayload, toHttpApiError } from "../../../shared/api/apiFetch";
+import { normalizeDecimalString } from "../../../shared/decimal";
 
 const PORTFOLIOS_URL = "/api/portfolio/me";
 const MARKET_DATA_URL = "/api/portfolio/market-data";
@@ -173,7 +174,9 @@ function isAsset(value: unknown): value is Asset {
 
 function isAssetDecimal(value: unknown, maxIntegerDigits: number, maxFractionDigits: number): value is string {
   if (typeof value !== "string") return false;
-  const match = /^(0|[1-9]\d*)(?:\.(\d+))?$/.exec(value);
+  const normalized = normalizeDecimalString(value);
+  if (normalized === null) return false;
+  const match = /^(0|[1-9]\d*)(?:\.(\d+))?$/.exec(normalized);
   return match !== null &&
     match[1].length <= maxIntegerDigits &&
     (match[2]?.length ?? 0) <= maxFractionDigits;
