@@ -13,6 +13,7 @@ import static com.tychewealth.asset.AssetTestData.createRequest;
 import static com.tychewealth.asset.AssetTestData.createRequestDto;
 import static com.tychewealth.asset.AssetTestData.importResponse;
 import static com.tychewealth.asset.AssetTestData.importResponseDto;
+import static com.tychewealth.asset.AssetTestData.precisionAssetResponse;
 import static com.tychewealth.asset.AssetTestData.updateRequest;
 import static com.tychewealth.asset.AssetTestData.updateRequestDto;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -21,11 +22,17 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.tychewealth.asset.controller.impl.AssetApiController;
+import com.tychewealth.asset.dto.AssetCreateRequest;
+import com.tychewealth.asset.dto.AssetUpdateRequest;
 import com.tychewealth.asset.mapper.AssetMapper;
 import com.tychewealth.asset.service.AssetListResult;
 import com.tychewealth.asset.service.BffAssetService;
 import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
@@ -33,6 +40,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 
 class AssetApiControllerTest {
+  private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
   private final BffAssetService service = mock(BffAssetService.class);
   private final AssetMapper mapper = mock(AssetMapper.class);
   private final AssetApiController controller = new AssetApiController(service, mapper);
@@ -113,5 +121,35 @@ class AssetApiControllerTest {
         .isEqualTo(importResponse());
 
     verify(mapper, times(2)).toAssetImportResponse(importResponseDto());
+  }
+
+  @Test
+  void assetDecimalsKeepPrecisionAndBindFromJsonStrings() throws Exception {
+    var responseJson =
+        objectMapper.readTree(objectMapper.writeValueAsString(precisionAssetResponse()));
+
+    assertThat(responseJson.get("quantity").isTextual()).isTrue();
+    assertThat(responseJson.get("quantity").textValue()).isEqualTo("99999999999.12345678");
+    assertThat(responseJson.get("averagePrice").isTextual()).isTrue();
+    assertThat(responseJson.get("averagePrice").textValue()).isEqualTo("999999999999999.1234");
+
+    var requestJson = resourceBody("asset/precision-request.json");
+    var create = objectMapper.readValue(requestJson, AssetCreateRequest.class);
+    var update = objectMapper.readValue(requestJson, AssetUpdateRequest.class);
+
+    assertThat(create.quantity()).isEqualByComparingTo("99999999999.12345678");
+    assertThat(create.averagePrice()).isEqualByComparingTo("999999999999999.1234");
+    assertThat(update.quantity()).isEqualByComparingTo("99999999999.12345678");
+    assertThat(update.averagePrice()).isEqualByComparingTo("999999999999999.1234");
+  }
+
+  private static String resourceBody(String resourceName) throws IOException {
+    try (var input =
+        AssetApiControllerTest.class.getClassLoader().getResourceAsStream(resourceName)) {
+      if (input == null) {
+        throw new IllegalStateException("Test resource not found: " + resourceName);
+      }
+      return new String(input.readAllBytes(), StandardCharsets.UTF_8);
+    }
   }
 }

@@ -46,6 +46,11 @@ class PortfolioValuationHelperTest {
           org.mockito.Mockito.mock(PortfolioValuationMarketDataHelper.class));
 
   @Test
+  void escapesCarriageReturnsAndLineFeedsInSymbolsBeforeLogging() {
+    assertEquals("MS\\rFT\\n", PortfolioValuationHelper.escapeLineBreaks("MS\rFT\n"));
+  }
+
+  @Test
   void defaultsMissingToToCurrentTime() {
     Instant before = Instant.now();
 

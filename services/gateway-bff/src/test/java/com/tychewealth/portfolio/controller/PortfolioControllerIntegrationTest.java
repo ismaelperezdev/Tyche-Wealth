@@ -10,6 +10,9 @@ import static com.tychewealth.constants.PortfolioApiTestConstants.TEST_PORTFOLIO
 import static com.tychewealth.constants.PortfolioApiTestConstants.TEST_PORTFOLIO_VALUATION_FROM;
 import static com.tychewealth.constants.PortfolioApiTestConstants.TEST_PORTFOLIO_VALUATION_TO;
 import static com.tychewealth.constants.UserApiTestConstants.TEST_USER_ACCESS_TOKEN;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -27,6 +30,7 @@ import com.tychewealth.portfolio.PortfolioTestHelper;
 import com.tychewealth.portfolio.controller.impl.PortfolioApiController;
 import com.tychewealth.portfolio.mapper.PortfolioMapper;
 import com.tychewealth.portfolioclient.PortfolioClient;
+import com.tychewealth.portfolioclient.dto.portfolio.request.PortfolioUpdateRequestDto;
 import com.tychewealth.shared.config.BffSecurityConfiguration;
 import com.tychewealth.shared.error.handler.ErrorHandler;
 import com.tychewealth.shared.session.BffSessionLifetime;
@@ -37,6 +41,7 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -195,8 +200,10 @@ class PortfolioControllerIntegrationTest {
 
   @Test
   void updatePortfolioMapsRequestAndReturnsUpdatedPortfolio() throws Exception {
-    var request = PortfolioTestData.portfolioUpdateRequestDto();
-    when(portfolioClient.updatePortfolio(TEST_USER_ACCESS_TOKEN, TEST_PORTFOLIO_ID, request))
+    when(portfolioClient.updatePortfolio(
+            eq(TEST_USER_ACCESS_TOKEN),
+            eq(TEST_PORTFOLIO_ID),
+            any(PortfolioUpdateRequestDto.class)))
         .thenReturn(ResponseEntity.ok(PortfolioTestData.portfolioResponseDto()));
 
     mockMvc
@@ -210,7 +217,13 @@ class PortfolioControllerIntegrationTest {
         .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
         .andExpect(jsonPath("$.id").value(TEST_PORTFOLIO_ID));
 
-    verify(portfolioClient).updatePortfolio(TEST_USER_ACCESS_TOKEN, TEST_PORTFOLIO_ID, request);
+    ArgumentCaptor<PortfolioUpdateRequestDto> requestCaptor =
+        ArgumentCaptor.forClass(PortfolioUpdateRequestDto.class);
+    verify(portfolioClient)
+        .updatePortfolio(
+            eq(TEST_USER_ACCESS_TOKEN), eq(TEST_PORTFOLIO_ID), requestCaptor.capture());
+    assertThat(requestCaptor.getValue().name()).isEqualTo("Updated");
+    assertThat(requestCaptor.getValue().hasDescription()).isFalse();
   }
 
   @Test

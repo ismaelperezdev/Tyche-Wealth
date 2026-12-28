@@ -2,6 +2,7 @@ package com.tychewealth.service.helper.portfolio;
 
 import static com.tychewealth.constants.CommonConstants.ERROR;
 import static com.tychewealth.constants.CommonConstants.NAME;
+import static com.tychewealth.constants.LogConstants.PORTFOLIO;
 import static com.tychewealth.error.handler.ErrorDefinition.PORTFOLIO_VALUATION_EXCHANGE_RATE_MISSING;
 import static com.tychewealth.error.handler.ErrorDefinition.PORTFOLIO_VALUATION_MARKET_PRICE_MISSING;
 
@@ -38,11 +39,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 /** Provides valuation-specific date handling. */
 @Component
+@Slf4j
 @RequiredArgsConstructor
 public class PortfolioValuationHelper {
 
@@ -311,6 +314,12 @@ public class PortfolioValuationHelper {
       checkpoint = historicalPrices.get(symbol);
     }
     if (checkpoint == null) {
+      log.error(
+          "{} [valuation] Market price missing symbol={} useLatestPrice={} useEndCheckpoint={}",
+          PORTFOLIO,
+          escapeLineBreaks(symbol),
+          useLatestPrice,
+          useEndCheckpoint);
       throw new PortfolioException(
           PORTFOLIO_VALUATION_MARKET_PRICE_MISSING,
           Map.of(NAME, symbol),
@@ -351,6 +360,11 @@ public class PortfolioValuationHelper {
     }
     ExchangeRate exchangeRate = exchangeRates.get(exchangeRateKey(fromCurrency, toCurrency));
     if (exchangeRate == null) {
+      log.error(
+          "{} [valuation] Exchange rate missing pair={} symbol={}",
+          PORTFOLIO,
+          fromCurrency + "->" + toCurrency,
+          escapeLineBreaks(symbol));
       throw new PortfolioException(
           PORTFOLIO_VALUATION_EXCHANGE_RATE_MISSING,
           Map.of(ERROR, fromCurrency + "->" + toCurrency + " for " + symbol),
@@ -363,6 +377,10 @@ public class PortfolioValuationHelper {
     if (!fromCurrency.equals(toCurrency)) {
       pairs.add(exchangeRateKey(fromCurrency, toCurrency));
     }
+  }
+
+  static String escapeLineBreaks(String value) {
+    return value.replace("\r", "\\r").replace("\n", "\\n");
   }
 
   private static String normalizeSymbol(String symbol) {

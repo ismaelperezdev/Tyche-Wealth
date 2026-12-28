@@ -32,5 +32,15 @@ public interface PortfolioMapper {
 
   PortfolioCreateRequestDto toPortfolioCreateRequestDto(PortfolioCreateRequest request);
 
-  PortfolioUpdateRequestDto toPortfolioUpdateRequestDto(PortfolioUpdateRequest request);
+  default PortfolioUpdateRequestDto toPortfolioUpdateRequestDto(PortfolioUpdateRequest request) {
+    PortfolioUpdateRequestDto result =
+        new PortfolioUpdateRequestDto(
+            request.name(), null, request.baseCurrency(), null, null, null, null);
+    if (request.hasDescription()) result.setDescription(request.description());
+    if (request.hasRiskProfile()) result.setRiskProfile(request.riskProfile());
+    if (request.hasInvestmentHorizon()) result.setInvestmentHorizon(request.investmentHorizon());
+    if (request.hasStrategyType()) result.setStrategyType(request.strategyType());
+    if (request.hasMaxRisk()) result.setMaxRisk(request.maxRisk());
+    return result;
+  }
 }

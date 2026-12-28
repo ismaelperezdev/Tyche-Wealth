@@ -10,6 +10,7 @@ public final class LogConstants {
   public static final String SYSTEM = "[system]";
   public static final String CREATE_ACTION = "[create]";
   public static final String RETRIEVE_ACTION = "[retrieve]";
+  public static final String VALUATION_ACTION = "[valuation]";
   public static final String UPDATE_ACTION = "[update]";
   public static final String DELETE_ACTION = "[delete]";
   public static final String LIST_PORTFOLIOS_ACTION = "[list-portfolios]";

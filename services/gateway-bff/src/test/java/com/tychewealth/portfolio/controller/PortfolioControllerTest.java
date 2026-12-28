@@ -13,20 +13,26 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tychewealth.portfolio.PortfolioTestData;
 import com.tychewealth.portfolio.controller.impl.PortfolioApiController;
 import com.tychewealth.portfolio.dto.PortfolioResponse;
 import com.tychewealth.portfolio.mapper.PortfolioMapper;
 import com.tychewealth.portfolio.service.BffPortfolioService;
 import com.tychewealth.portfolio.service.PortfolioListResult;
+import com.tychewealth.portfolioclient.dto.portfolio.request.PortfolioUpdateRequestDto;
 import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.mapstruct.factory.Mappers;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 class PortfolioControllerTest {
+  private final ObjectMapper objectMapper = new ObjectMapper();
   private final BffPortfolioService portfolioService = mock(BffPortfolioService.class);
   private final PortfolioMapper portfolioMapper = mock(PortfolioMapper.class);
   private final PortfolioApiController controller =
@@ -132,6 +138,31 @@ class PortfolioControllerTest {
   }
 
   @Test
+  void updateRequestPreservesExplicitNullPresenceThroughClientDtoSerialization() throws Exception {
+    var request =
+        objectMapper.readValue(
+            resourceBody("portfolio/update-request-presence.json"),
+            com.tychewealth.portfolio.dto.PortfolioUpdateRequest.class);
+    var mapper = Mappers.getMapper(PortfolioMapper.class);
+
+    PortfolioUpdateRequestDto clientRequest = mapper.toPortfolioUpdateRequestDto(request);
+
+    assertThat(clientRequest.hasDescription()).isTrue();
+    assertThat(clientRequest.hasRiskProfile()).isTrue();
+    assertThat(clientRequest.hasMaxRisk()).isTrue();
+    assertThat(clientRequest.hasInvestmentHorizon()).isFalse();
+    assertThat(clientRequest.hasStrategyType()).isFalse();
+
+    String serializedClientRequest = objectMapper.writeValueAsString(clientRequest);
+    assertThat(serializedClientRequest).contains("\"description\":null");
+    assertThat(serializedClientRequest).doesNotContain("investmentHorizon");
+    var deserializedClientRequest =
+        objectMapper.readValue(serializedClientRequest, PortfolioUpdateRequestDto.class);
+    assertThat(deserializedClientRequest.hasDescription()).isTrue();
+    assertThat(deserializedClientRequest.hasInvestmentHorizon()).isFalse();
+  }
+
+  @Test
   void deletePortfolioReturnsNoContent() {
     var response = controller.deletePortfolio(TEST_PORTFOLIO_ID, servletRequest);
 
@@ -144,5 +175,15 @@ class PortfolioControllerTest {
   private void assertResponse(ResponseEntity<?> response, HttpStatus status) {
     assertThat(response.getStatusCode()).isEqualTo(status);
     assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
+  }
+
+  private static String resourceBody(String resourceName) throws IOException {
+    try (var input =
+        PortfolioControllerTest.class.getClassLoader().getResourceAsStream(resourceName)) {
+      if (input == null) {
+        throw new IllegalStateException("Test resource not found: " + resourceName);
+      }
+      return new String(input.readAllBytes(), StandardCharsets.UTF_8);
+    }
   }
 }

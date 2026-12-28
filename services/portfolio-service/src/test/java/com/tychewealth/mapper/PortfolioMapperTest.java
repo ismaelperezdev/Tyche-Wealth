@@ -143,4 +143,32 @@ class PortfolioMapperTest {
     assertEquals(StrategyTypeEnum.DIVIDEND, baseEntity.getStrategyType());
     assertEquals(0, new BigDecimal("0.30").compareTo(baseEntity.getMaxRisk()));
   }
+
+  @Test
+  void updateClearsExplicitNullButPreservesOmittedNullableFields() {
+    PortfolioUpdateRequestDto request = new PortfolioUpdateRequestDto();
+    request.setName("After");
+    request.setDescription(null);
+    request.setRiskProfile(null);
+    request.setInvestmentHorizon(null);
+    request.setStrategyType(null);
+    request.setMaxRisk(null);
+
+    mapper.update(request, baseEntity);
+
+    assertNull(baseEntity.getDescription());
+    assertNull(baseEntity.getRiskProfile());
+    assertNull(baseEntity.getInvestmentHorizon());
+    assertNull(baseEntity.getStrategyType());
+    assertNull(baseEntity.getMaxRisk());
+    assertEquals("After", baseEntity.getName());
+
+    baseEntity.setDescription("Keep me");
+    baseEntity.setRiskProfile(RiskProfileEnum.HIGH);
+    PortfolioUpdateRequestDto omitted = new PortfolioUpdateRequestDto();
+    omitted.setName("Again");
+    mapper.update(omitted, baseEntity);
+    assertEquals("Keep me", baseEntity.getDescription());
+    assertEquals(RiskProfileEnum.HIGH, baseEntity.getRiskProfile());
+  }
 }
