@@ -68,8 +68,8 @@ export interface Asset {
   name: string;
   symbol: string;
   assetType: string;
-  quantity: number;
-  averagePrice: number;
+  quantity: string;
+  averagePrice: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -92,8 +92,8 @@ export interface AssetMarketQuote {
 }
 
 type AssetMarketPrice = AssetMarketDataSelection & {
-  quantity: number;
-  averagePrice: number;
+  quantity: string;
+  averagePrice: string;
 } & (AssetMarketQuote | { marketPrice: null; capturedAt: null });
 
 export type AssetType = "STOCK" | "ETF" | "CRYPTO" | "BOND" | "COMMODITY" | "FOREX" | "OTHER";
@@ -102,8 +102,8 @@ export interface AssetCreateRequest {
   name: string;
   symbol: string;
   assetType: AssetType;
-  quantity: number;
-  averagePrice: number;
+  quantity: string;
+  averagePrice: string;
   currency: string;
 }
 
@@ -164,13 +164,19 @@ function isAsset(value: unknown): value is Asset {
     typeof value.symbol === "string" &&
     typeof value.assetType === "string" &&
     ASSET_TYPES.includes(value.assetType as AssetType) &&
-    typeof value.quantity === "number" &&
-    Number.isFinite(value.quantity) &&
-    typeof value.averagePrice === "number" &&
-    Number.isFinite(value.averagePrice) &&
+    isAssetDecimal(value.quantity, 11, 8) &&
+    isAssetDecimal(value.averagePrice, 15, 4) &&
     typeof value.createdAt === "string" &&
     typeof value.updatedAt === "string"
   );
+}
+
+function isAssetDecimal(value: unknown, maxIntegerDigits: number, maxFractionDigits: number): value is string {
+  if (typeof value !== "string") return false;
+  const match = /^(0|[1-9]\d*)(?:\.(\d+))?$/.exec(value);
+  return match !== null &&
+    match[1].length <= maxIntegerDigits &&
+    (match[2]?.length ?? 0) <= maxFractionDigits;
 }
 
 function invalidResponse(): HttpApiError {
@@ -360,8 +366,8 @@ export async function getLatestAssetPrice(
     payload.length > 1 ||
     !payload.every((value: unknown): value is AssetMarketPrice =>
       isSelectedAsset(value, expected) &&
-      isFiniteNumber(value.quantity) &&
-      isFiniteNumber(value.averagePrice) &&
+      isAssetDecimal(value.quantity, 11, 8) &&
+      isAssetDecimal(value.averagePrice, 15, 4) &&
       ((isFiniteNumber(value.marketPrice) && isInstant(value.capturedAt)) ||
         (value.marketPrice === null && value.capturedAt === null)),
     )

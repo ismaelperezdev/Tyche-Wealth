@@ -306,30 +306,12 @@
 }
 
 @media (max-width: 560px) {
-  .account-dialog-heading,
-  .account-close-icon {
-  position: relative;
-  display: block;
-  width: 14px;
-  height: 14px;
-}
+  .account-dialog-heading {
+    padding-right: 18px;
+    padding-left: 18px;
+  }
 
-.account-close-icon::before,
-.account-close-icon::after {
-  position: absolute;
-  top: 6px;
-  left: 0;
-  width: 14px;
-  height: 1.5px;
-  border-radius: 1px;
-  background: currentColor;
-  content: "";
-}
-
-.account-close-icon::before { transform: rotate(45deg); }
-.account-close-icon::after { transform: rotate(-45deg); }
-
-.account-panel-content {
+  .account-panel-content {
     padding-right: 18px;
     padding-left: 18px;
   }

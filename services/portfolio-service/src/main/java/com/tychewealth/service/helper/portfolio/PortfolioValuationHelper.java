@@ -2,9 +2,9 @@ package com.tychewealth.service.helper.portfolio;
 
 import static com.tychewealth.constants.CommonConstants.ERROR;
 import static com.tychewealth.constants.CommonConstants.NAME;
+import static com.tychewealth.constants.LogConstants.PORTFOLIO;
 import static com.tychewealth.error.handler.ErrorDefinition.PORTFOLIO_VALUATION_EXCHANGE_RATE_MISSING;
 import static com.tychewealth.error.handler.ErrorDefinition.PORTFOLIO_VALUATION_MARKET_PRICE_MISSING;
-import static com.tychewealth.constants.LogConstants.PORTFOLIO;
 
 import com.tychewealth.dto.portfolio.PortfolioValuationExchangeRateDto;
 import com.tychewealth.dto.portfolio.PortfolioValuationPointDto;
@@ -317,7 +317,7 @@ public class PortfolioValuationHelper {
       log.error(
           "{} [valuation] Market price missing symbol={} useLatestPrice={} useEndCheckpoint={}",
           PORTFOLIO,
-          symbol,
+          escapeLineBreaks(symbol),
           useLatestPrice,
           useEndCheckpoint);
       throw new PortfolioException(
@@ -364,7 +364,7 @@ public class PortfolioValuationHelper {
           "{} [valuation] Exchange rate missing pair={} symbol={}",
           PORTFOLIO,
           fromCurrency + "->" + toCurrency,
-          symbol);
+          escapeLineBreaks(symbol));
       throw new PortfolioException(
           PORTFOLIO_VALUATION_EXCHANGE_RATE_MISSING,
           Map.of(ERROR, fromCurrency + "->" + toCurrency + " for " + symbol),
@@ -377,6 +377,10 @@ public class PortfolioValuationHelper {
     if (!fromCurrency.equals(toCurrency)) {
       pairs.add(exchangeRateKey(fromCurrency, toCurrency));
     }
+  }
+
+  static String escapeLineBreaks(String value) {
+    return value.replace("\r", "\\r").replace("\n", "\\n");
   }
 
   private static String normalizeSymbol(String symbol) {

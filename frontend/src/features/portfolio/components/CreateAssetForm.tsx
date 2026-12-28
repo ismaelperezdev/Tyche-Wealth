@@ -67,8 +67,8 @@ export default function CreateAssetForm({
       name: String(formData.get("name") ?? "").trim(),
       symbol: String(formData.get("symbol") ?? "").trim(),
       assetType: String(formData.get("assetType") ?? "") as AssetType,
-      quantity: Number(formData.get("quantity")),
-      averagePrice: Number(formData.get("averagePrice")),
+      quantity: String(formData.get("quantity") ?? ""),
+      averagePrice: String(formData.get("averagePrice") ?? ""),
       currency: String(formData.get("currency") ?? ""),
     };
 

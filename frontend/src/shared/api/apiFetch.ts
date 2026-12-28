@@ -19,6 +19,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+async function isCurrentPasswordInvalid(response: Response): Promise<boolean> {
+  try {
+    const body: unknown = await response.clone().json();
+    return (
+      isRecord(body) &&
+      (body.type === "USER_CURRENT_PASSWORD_INVALID" ||
+        body.code === "USER_CURRENT_PASSWORD_INVALID" ||
+        body.code === "TYCHE-202")
+    );
+  } catch {
+    return false;
+  }
+}
 export function toHttpApiError(status: number, body: unknown): HttpApiError {
   if (!isRecord(body)) return { status, body: {} };
   return {
@@ -99,6 +112,40 @@ async function performRefresh(): Promise<boolean> {
   }
 }
 
+function abortError(): DOMException {
+  return new DOMException("The operation was aborted.", "AbortError");
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) throw abortError();
+}
+
+function waitForRefresh(refresh: Promise<boolean>, signal?: AbortSignal): Promise<boolean> {
+  if (!signal) return refresh;
+  throwIfAborted(signal);
+
+  return new Promise((resolve, reject) => {
+    const cleanup = () => signal.removeEventListener("abort", onAbort);
+    const onAbort = () => {
+      cleanup();
+      reject(abortError());
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    refresh.then(
+      (refreshed) => {
+        cleanup();
+        if (signal.aborted) reject(abortError());
+        else resolve(refreshed);
+      },
+      (error: unknown) => {
+        cleanup();
+        if (signal.aborted) reject(abortError());
+        else reject(error);
+      },
+    );
+  });
+}
+
 function refreshSession(): Promise<boolean> {
   if (!refreshInFlight) {
     refreshInFlight = performRefresh().finally(() => {
@@ -142,7 +189,15 @@ export async function apiFetch(
     return response;
   }
 
-  const refreshed = await refreshSession();
+  const signal = init.signal ?? undefined;
+  throwIfAborted(signal);
+  if (await isCurrentPasswordInvalid(response)) {
+    throwIfAborted(signal);
+    return response;
+  }
+  throwIfAborted(signal);
+  const refreshed = await waitForRefresh(refreshSession(), signal);
+  throwIfAborted(signal);
   if (!refreshed) return response;
   return fetchWithCredentials(url, init, options.csrf ?? false);
 }

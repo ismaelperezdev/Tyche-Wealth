@@ -49,6 +49,9 @@ export default function PortfolioHomePage() {
   const [editingPortfolio, setEditingPortfolio] = useState<Portfolio | null>(null);
   const [showUpdatedDialog, setShowUpdatedDialog] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
+  const [userRetryCount, setUserRetryCount] = useState(0);
+  const [currentUserError, setCurrentUserError] = useState<HttpApiError | null>(null);
+  const [currentUserLoading, setCurrentUserLoading] = useState(true);
   const [valuations, setValuations] = useState<Record<number, ValuationState>>({});
   const [pendingDeletes, setPendingDeletes] = useState<Set<number>>(() => new Set());
   const pendingDeleteIds = useRef(new Set<number>());
@@ -59,15 +62,6 @@ export default function PortfolioHomePage() {
     const controller = new AbortController();
     setLoadState("loading");
     setLoadError(null);
-
-    void getCurrentUser(controller.signal)
-      .then((user) => {
-        if (!controller.signal.aborted) setCurrentUser(user);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setCurrentUser(null);
-      });
-
     void listPortfolios(controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return;
@@ -82,6 +76,28 @@ export default function PortfolioHomePage() {
 
     return () => controller.abort();
   }, [retryCount]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setCurrentUserLoading(true);
+    setCurrentUserError(null);
+
+    void getCurrentUser(controller.signal)
+      .then((user) => {
+        if (controller.signal.aborted) return;
+        setCurrentUser(user);
+        setCurrentUserError(null);
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setCurrentUserError(isHttpApiError(error) ? error : { status: 0, body: {} });
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setCurrentUserLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [userRetryCount]);
 
   useEffect(() => {
     if (portfolios.length === 0) {
@@ -185,6 +201,23 @@ export default function PortfolioHomePage() {
     <main className="portfolio-home">
       <div className="portfolio-home-shell">
           <PortfolioHeader user={currentUser} onUserUpdated={setCurrentUser} username={currentUser?.username} />
+          {currentUserLoading ? (
+            <p className="portfolio-page-status" role="status">Loading account...</p>
+          ) : currentUserError ? (
+            <div className="portfolio-page-error" role="alert">
+              <p>
+                {currentUserError.body.description ??
+                  "Unable to load your account details. Please try again."}
+              </p>
+              <button
+                className="portfolio-secondary-button"
+                type="button"
+                onClick={() => setUserRetryCount((count) => count + 1)}
+              >
+                Try again
+              </button>
+            </div>
+          ) : null}
 
         <section className="portfolio-home-intro" aria-labelledby="portfolio-home-title">
           <h1 id="portfolio-home-title">Portfolio overview</h1>

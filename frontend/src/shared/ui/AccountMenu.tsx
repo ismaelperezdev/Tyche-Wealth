@@ -25,7 +25,10 @@ export default function AccountMenu({
       if (event.target instanceof Node && !rootRef.current?.contains(event.target)) setOpen(false);
     }
     function handleKey(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") {
+        setOpen(false);
+        buttonRef.current?.focus();
+      }
     }
     document.addEventListener("pointerdown", handlePointer);
     document.addEventListener("keydown", handleKey);

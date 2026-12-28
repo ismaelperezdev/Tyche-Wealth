@@ -83,6 +83,19 @@ public final class AssetTestData {
         UPDATED_AT);
   }
 
+  public static AssetResponse precisionAssetResponse() {
+    return new AssetResponse(
+        ASSET_ID,
+        "USD",
+        "Asset",
+        "AST",
+        "STOCK",
+        new BigDecimal("99999999999.12345678"),
+        new BigDecimal("999999999999999.1234"),
+        CREATED_AT,
+        UPDATED_AT);
+  }
+
   public static AssetImportCandidateDto importCandidateDto() {
     return new AssetImportCandidateDto(
         "Apple", "AAPL", "STOCK", new BigDecimal("2.50"), new BigDecimal("100.00"), "USD");

@@ -44,8 +44,8 @@ export default function UpdateAssetForm({
       name: String(data.get("name") ?? "").trim(),
       symbol: String(data.get("symbol") ?? "").trim(),
       assetType: String(data.get("assetType") ?? "") as AssetType,
-      quantity: Number(data.get("quantity")),
-      averagePrice: Number(data.get("averagePrice")),
+      quantity: String(data.get("quantity") ?? ""),
+      averagePrice: String(data.get("averagePrice") ?? ""),
       currency: String(data.get("currency") ?? ""),
     };
     setIsSubmitting(true);

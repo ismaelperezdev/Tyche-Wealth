@@ -14,7 +14,7 @@ import type { HttpApiError } from "../../shared/api/HttpApiError";
 import { getCurrentUser, type CurrentUser } from "../../features/user/api/userApi";
 import SuccessDialog from "../../shared/ui/SuccessDialog";
 import PortfolioHeader from "../../shared/ui/PortfolioHeader";
-import { formatFinancialNumber } from "../../shared/formatters";
+import { formatFinancialDecimal } from "../../shared/formatters";
 import AssetPriceHistory from "./AssetPriceHistory";
 import ValuationChart from "./ValuationChart";
 import "./portfolio-detail.css";
@@ -95,6 +95,7 @@ export default function PortfolioDetailPage({ portfolioId }: { portfolioId: numb
   const [assetMutationSuccess, setAssetMutationSuccess] = useState<"updated" | "deleted" | null>(null);
   const priceHistoryId = useId();
   const valuationRequestRef = useRef<AbortController | null>(null);
+  const assetRefreshGenerationRef = useRef(0);
   const activeValuationRange = isValuationRangeAvailable(valuationRange, portfolio?.createdAt)
     ? valuationRange
     : "All";
@@ -126,6 +127,7 @@ export default function PortfolioDetailPage({ portfolioId }: { portfolioId: numb
     });
     return () => {
       controller.abort();
+      assetRefreshGenerationRef.current += 1;
     };
   }, [portfolioId, assetPage.page, retry]);
 
@@ -177,7 +179,10 @@ export default function PortfolioDetailPage({ portfolioId }: { portfolioId: numb
         const from = valuationRequestFrom(activeValuationRange, portfolio?.createdAt);
         void getPortfolioValuation(portfolioId, controller.signal, from ? { from } : undefined)
           .then((nextValuation) => {
-            if (!controller.signal.aborted) setValuation(nextValuation);
+            if (!controller.signal.aborted) {
+              setValuation(nextValuation);
+              setValuationError(false);
+            }
           })
           .catch(() => {
             // Keep the last successful valuation visible if a background refresh fails.
@@ -202,6 +207,7 @@ export default function PortfolioDetailPage({ portfolioId }: { portfolioId: numb
   }, [portfolioId, activeValuationRange, portfolio?.createdAt]);
 
   function changePage(page: number) {
+    assetRefreshGenerationRef.current += 1;
     setExpandedAssetId(null);
     setAssetPage((current) => ({ ...current, page, hasNext: false }));
     setAssets([]);
@@ -209,6 +215,7 @@ export default function PortfolioDetailPage({ portfolioId }: { portfolioId: numb
   }
 
   function handleAssetCreated() {
+    assetRefreshGenerationRef.current += 1;
     setExpandedAssetId(null);
     setShowCreateAssetForm(false);
     setShowAssetCreatedDialog(true);
@@ -216,6 +223,7 @@ export default function PortfolioDetailPage({ portfolioId }: { portfolioId: numb
     setAssets([]);
     setLoading(true);
     setRetry((count) => count + 1);
+    setValuationRetry((count) => count + 1);
   }
 
   function handleAssetUpdated() {
@@ -231,15 +239,20 @@ export default function PortfolioDetailPage({ portfolioId }: { portfolioId: numb
     setDeletingAsset(null);
     setAssetMutationSuccess("deleted");
     setValuationRetry((count) => count + 1);
+    const generation = ++assetRefreshGenerationRef.current;
+    const requestedPortfolioId = portfolioId;
+    const requestedPage = assetPage.page;
     try {
-      const refreshed = await listAssets(portfolioId, assetPage.page, PAGE_SIZE);
-      if (refreshed.assets.length === 0 && assetPage.page > 0) {
-        changePage(assetPage.page - 1);
+      const refreshed = await listAssets(requestedPortfolioId, requestedPage, PAGE_SIZE);
+      if (generation !== assetRefreshGenerationRef.current) return;
+      if (refreshed.assets.length === 0 && requestedPage > 0) {
+        changePage(requestedPage - 1);
       } else {
         setAssets(refreshed.assets);
         setAssetPage({ page: refreshed.page, totalCount: refreshed.totalCount, hasNext: refreshed.hasNext });
       }
     } catch {
+      if (generation !== assetRefreshGenerationRef.current) return;
       setRetry((count) => count + 1);
     }
   }
@@ -350,9 +363,9 @@ export default function PortfolioDetailPage({ portfolioId }: { portfolioId: numb
                               </button>
                             </th>
                             <td>{asset.assetType}</td>
-                            <td>{formatFinancialNumber(asset.quantity)}</td>
+                            <td>{formatFinancialDecimal(asset.quantity)}</td>
                             <td>{asset.currency}</td>
-                            <td>{formatFinancialNumber(asset.averagePrice)}</td>
+                            <td>{formatFinancialDecimal(asset.averagePrice)}</td>
                             <td className="detail-asset-actions-cell">
                               <span className="detail-asset-row-actions" role="group" aria-label={`${asset.name} actions`}>
                                 <button aria-label={`Update ${asset.name}`} className="portfolio-edit-button" type="button" onClick={() => setEditingAsset(asset)}>Update</button>

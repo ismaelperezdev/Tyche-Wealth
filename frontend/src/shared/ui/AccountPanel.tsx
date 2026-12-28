@@ -59,7 +59,7 @@ export default function AccountPanel({
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmNewPassword, setConfirmNewPassword] = useState("");
-  const [deleteConfirmation, setDeleteConfirmation] = useState("");
+  const [deactivationConfirmation, setDeactivationConfirmation] = useState("");
   const [devices, setDevices] = useState<TrustedDevice[]>([]);
   const [deviceState, setDeviceState] = useState<"loading" | "ready" | "error">("loading");
   const [pendingDevice, setPendingDevice] = useState<number | null>(null);
@@ -119,16 +119,16 @@ export default function AccountPanel({
     }
   }
 
-  async function submitDelete(event: FormEvent<HTMLFormElement>) {
+  async function submitDeactivation(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || deleteConfirmation !== "DELETE") return;
+    if (busy || deactivationConfirmation !== "DEACTIVATE") return;
     setBusy(true);
     setMutationError(null);
     try {
       await deleteCurrentUser();
       window.location.assign("/");
     } catch (cause: unknown) {
-      setMutationError(toHttpApiError(cause, "Unable to delete your account. Please try again."));
+      setMutationError(toHttpApiError(cause, "Unable to deactivate your account. Please try again."));
       setBusy(false);
     }
   }
@@ -185,12 +185,12 @@ export default function AccountPanel({
             </form>
           </section>
           <section className="account-danger-section" aria-labelledby="account-delete-title">
-            <h3 id="account-delete-title">Delete profile</h3>
-            <p>This permanently deletes your account and cannot be undone.</p>
-            <form onSubmit={(event) => void submitDelete(event)}>
-              <label htmlFor="account-delete-confirmation">Type DELETE to confirm</label>
-              <input id="account-delete-confirmation" value={deleteConfirmation} required pattern="DELETE" onChange={(event) => setDeleteConfirmation(event.target.value)} />
-              <button className="account-danger-button" type="submit" disabled={busy || deleteConfirmation !== "DELETE"}>{busy ? "Deleting..." : "Delete account"}</button>
+            <h3 id="account-delete-title">Deactivate account</h3>
+            <p>This deactivates your account and signs you out. Your user record and portfolio data are retained; this does not permanently erase them.</p>
+            <form onSubmit={(event) => void submitDeactivation(event)}>
+              <label htmlFor="account-delete-confirmation">Type DEACTIVATE to confirm</label>
+              <input id="account-delete-confirmation" value={deactivationConfirmation} required pattern="DEACTIVATE" onChange={(event) => setDeactivationConfirmation(event.target.value)} />
+              <button className="account-danger-button" type="submit" disabled={busy || deactivationConfirmation !== "DEACTIVATE"}>{busy ? "Deactivating..." : "Deactivate account"}</button>
             </form>
           </section>
         </div>

@@ -17,8 +17,8 @@ import static com.tychewealth.constants.LogConstants.REQUEST_START;
 import static com.tychewealth.constants.LogConstants.REQUEST_SUCCESS;
 import static com.tychewealth.constants.LogConstants.RETRIEVE_ACTION;
 import static com.tychewealth.constants.LogConstants.UPDATE_ACTION;
-import static com.tychewealth.constants.LogConstants.VALUATION_ACTION;
 import static com.tychewealth.constants.LogConstants.USER_ID;
+import static com.tychewealth.constants.LogConstants.VALUATION_ACTION;
 import static com.tychewealth.constants.SecurityConstants.CACHE_CONTROL_NO_STORE_HEADER_VALUE;
 import static com.tychewealth.constants.SecurityConstants.PRAGMA_NO_CACHE_HEADER_VALUE;
 import static com.tychewealth.utils.Utils.buildNoStoreBodyResponse;
@@ -108,10 +108,7 @@ public class PortfolioApiController implements PortfolioApi {
     PortfolioValuationResponseDto response =
         portfolioService.getValuation(userId, portfolioId, from, to);
     log.info(
-        REQUEST_SUCCESS
-            + PORTFOLIO_ID
-            + USER_ID
-            + " baseCurrency={} points={} fxRates={}",
+        REQUEST_SUCCESS + PORTFOLIO_ID + USER_ID + " baseCurrency={} points={} fxRates={}",
         PORTFOLIO,
         VALUATION_ACTION,
         portfolioId,

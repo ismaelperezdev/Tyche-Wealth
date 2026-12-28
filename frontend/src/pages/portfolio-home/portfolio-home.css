@@ -439,7 +439,8 @@
   .portfolio-card-heading { align-items: flex-start; }
   .portfolio-card-actions { flex-wrap: nowrap; }
   .portfolio-card-identity { align-items: flex-start; }
-  .portfolio-card-content { grid-template-columns: minmax(0, 1fr); margin-top: 16px; }
+  .portfolio-card-content,
+  .portfolio-card-content.has-details { grid-template-columns: minmax(0, 1fr); margin-top: 16px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
